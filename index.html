@@ -11,35 +11,50 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
-<aside>
-<h1>Keepsake</h1>
-<div id="cols"></div>
-<div class="side-actions">
-<button class="ghost" id="newGoal">+ New goal</button>
-<button class="ghost" id="exp">Back up everything</button>
-<button class="ghost" id="expi">Export for Instinct</button>
-<button class="ghost" id="imp">Import / merge a file</button>
-<a class="ghost" href="recover.html" style="text-align:center;text-decoration:none">Recovery check</a>
-<input type="file" id="impf" accept=".json" hidden>
-<div class="dom" style="opacity:.6;margin-top:6px">Version 3</div>
+<div class="welcome" id="welcome" hidden>
+<div class="wcard">
+<h2>Keepsake</h2>
+<p>Keepsake keeps the links, notes and folders you want to keep, only on your phone.</p>
+<p class="dim">Nothing leaves this device.</p>
+<button class="pri wgo" id="welcomeGo">Get started</button>
 </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="app">
+<aside id="side">
+<div class="side-top"><h1>Keepsake</h1><button class="icon-btn" id="closeSide" aria-label="Close menu">✕</button></div>
+<nav id="nav">
+<button class="col" data-view="all"><span class="ic" data-ic="grid"></span>All items</button>
+<button class="col" data-view="notes"><span class="ic" data-ic="note"></span>Notes</button>
+<button class="col" data-view="goals"><span class="ic" data-ic="target"></span>Goals</button>
+<div class="sec-h">Folders</div>
+<div id="tree"></div>
+</nav>
+<div class="side-foot"><button class="col" id="gear" data-set="settings"><span class="ic" data-ic="gear"></span>Settings</button></div>
 </aside>
 <main>
-<div class="bar">
-<input id="q" type="search" placeholder="Search everything…" aria-label="Search">
-<button class="sec" id="newFolder">+ Folder</button>
-<button class="sec" id="newNote">+ Note</button>
-<button class="pri" id="add">+ Save item</button>
+<div class="topbar">
+<button class="icon-btn only-phone" id="openSide" aria-label="Menu">☰</button>
+<input id="q" type="search" placeholder="Search titles, links, notes, tags…" aria-label="Search">
 </div>
-<h2 id="title"></h2>
-<div id="gdesc"></div>
-<div class="grid" id="grid"></div>
+<div id="crumbs"></div>
+<div id="view"></div>
+<input type="file" id="impf" accept=".json" hidden>
 </main>
+<button class="fab" id="fab" aria-label="Add something"><span class="ic fab-ic" data-ic="plus"></span>Add</button>
 </div>
 
+<dialog id="addSheet" class="sheet" aria-label="Add">
+<h2 class="sheet-t">Add to Keepsake</h2>
+<button class="opt" data-add="link"><span class="oi ic" data-ic="link"></span><span class="ot"><b>Link</b><small>A page, video or tool to keep</small></span></button>
+<button class="opt" data-add="note"><span class="oi ic" data-ic="note"></span><span class="ot"><b>Note</b><small>Something you wrote</small></span></button>
+<button class="opt" data-add="folder"><span class="oi ic" data-ic="folder"></span><span class="ot"><b>Folder</b><small>A new place to put things</small></span></button>
+<button class="opt" data-add="goal"><span class="oi ic" data-ic="target"></span><span class="ot"><b>Goal</b><small>Something your saved things serve</small></span></button>
+<button class="sec sheet-x" id="addCancel">Cancel</button>
+</dialog>
+
 <dialog id="dlg">
-<h2 id="dt">Save something</h2>
+<h2 id="dt">Save a link</h2>
 <label for="f_url">Link (optional)</label>
 <input id="f_url" placeholder="https://…">
 <label for="f_img">Image or screenshot (optional)</label>
@@ -60,6 +75,7 @@
 <select id="f_col"></select>
 <div class="row"><button class="sec" id="cancel">Cancel</button><button class="pri" id="save">Save</button></div>
 </dialog>
+
 <dialog id="ndlg"><h2>Note</h2>
 <label for="n_title">Title (optional)</label><input id="n_title">
 <label for="n_body">Write your note</label><textarea id="n_body" rows="6"></textarea>
@@ -67,10 +83,12 @@
 <label for="n_f">Link to saved items</label><input id="n_f" placeholder="Filter your saved items…"><div id="n_list" class="plist"></div>
 <div class="dom">Tip: if your note mentions the title of a saved item, it is linked automatically.</div>
 <div class="row"><button class="sec" id="n_cancel">Cancel</button><button class="pri" id="n_save">Save note</button></div></dialog>
+
 <dialog id="gdlg"><h2 id="g_t">New goal</h2>
 <label for="g_name">Goal</label><input id="g_name" placeholder="What do you want to achieve?">
 <label for="g_desc">Why does it matter? What does success look like?</label><textarea id="g_desc" rows="4"></textarea>
 <div class="row"><button class="sec" id="g_cancel">Cancel</button><button class="pri" id="g_save">Save goal</button></div></dialog>
+
 <dialog id="big"><img id="bigimg" alt="" style="width:100%"><div class="row"><button class="sec" id="closebig">Close</button></div></dialog>
 <dialog id="adlg"><p id="a_msg" style="margin:0 0 10px;font-weight:600"></p><input id="a_in" aria-label="Name"><div class="row"><button class="sec" id="a_no">Cancel</button><button class="pri" id="a_ok">OK</button></div></dialog>
 <div id="toast" role="status"></div>

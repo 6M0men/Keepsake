@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c2740">
+<link rel="icon" href="icon-192.png">
+<title>Keepsake · saving your share</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#1c2740;--mute:#667089;--line:#d6dce8;--acc:#e0a100}
+@media (prefers-color-scheme:dark){:root{--bg:#121826;--card:#1b2438;--ink:#e8ecf5;--mute:#9aa5be;--line:#2c3854}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+ padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));
+ background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px;max-width:420px;width:100%;box-shadow:0 12px 40px #00000022}
+h1{margin:0 0 14px;font-size:24px;font-weight:800}
+.mark{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ background:var(--acc);color:#1c2740;font-size:24px;font-weight:800;margin-bottom:14px}
+.mark.bad{background:none;border:2px dashed var(--line);color:var(--mute)}
+p{margin:0 0 8px}
+.dim{color:var(--mute);font-size:14px}
+.what{border-left:3px solid var(--acc);padding-left:9px;margin:12px 0;font-size:15px;white-space:pre-wrap;word-break:break-word}
+a.pri{display:block;text-align:center;margin-top:16px;background:var(--acc);color:#1c2740;text-decoration:none;
+ border-radius:8px;padding:13px;font-weight:600;font-size:17px}
+a.sec{display:block;text-align:center;margin-top:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;border-radius:8px;padding:10px}
+a.sec:focus-visible,a.pri:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<main class="card" id="card">
+<div class="mark" id="mark">✓</div>
+<h1 id="head">Keepsake</h1>
+<p id="msg">Saving what you shared…</p>
+<div class="what" id="what" hidden></div>
+<p class="dim" id="hint" hidden></p>
+<a class="pri" id="open" href="./index.html">Open Keepsake</a>
+</main>
+<script>
+(function(){
+ const q=new URLSearchParams(location.search);
+ const rawTitle=(q.get("title")||"").trim();
+ const rawText=(q.get("text")||"").trim();
+ const rawUrl=(q.get("url")||"").trim();
+ const el=id=>document.getElementById(id);
+ const head=el("head"),mark=el("mark"),msg=el("msg"),what=el("what"),hint=el("hint"),open=el("open");
+
+ function firstLink(s){const m=(s||"").match(/https?:\/\/[^\s<>"')\]]+/i);return m?m[0]:""}
+ function fix(u){u=(u||"").trim();if(u&&!/^https?:\/\//i.test(u))u="https://"+u;return u}
+ function valid(u){if(!u)return false;try{new URL(u);return true}catch(e){return false}}
+ function domainOf(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
+
+ let url=fix(rawUrl);
+ if(!valid(url))url=fix(firstLink(rawText));
+ if(!valid(url))url="";
+ let note=rawText;
+ if(url&&note){note=note.split(url).join(" ").replace(/\s+/g," ").trim()}
+ const title=rawTitle||domainOf(url)||"";
+
+ function nothingToSave(){
+  mark.textContent="?";mark.className="mark bad";
+  head.textContent="Nothing to save";
+  msg.textContent="The share came through empty, so nothing was saved.";
+  hint.hidden=false;hint.textContent="Open Keepsake and add it with the Add button instead.";
+  open.textContent="Back to Keepsake";
+  open.href="./index.html";
+ }
+
+ if(!url&&!note){nothingToSave();return}
+
+ const payload={title,url,note,shared_at:new Date().toISOString()};
+ what.hidden=false;
+ what.textContent=(title||url||note.slice(0,120));
+
+ function putIdb(p){return new Promise(function(res,rej){
+  if(!window.indexedDB)return rej(new Error("no idb"));
+  const r=indexedDB.open("keepsake",1);
+  r.onupgradeneeded=function(){const db=r.result;if(!db.objectStoreNames.contains("kv"))db.createObjectStore("kv")};
+  r.onerror=function(){rej(r.error)};
+  r.onsuccess=function(){
+   const db=r.result;
+   if(!db.objectStoreNames.contains("kv")){db.close();return rej(new Error("no store"))}
+   let tx;
+   try{tx=db.transaction("kv","readwrite")}catch(e){db.close();return rej(e)}
+   tx.objectStore("kv").put(p,"pendingShare");
+   tx.oncomplete=function(){db.close();res()};
+   tx.onerror=tx.onabort=function(){db.close();rej(tx.error)};
+  };
+ })}
+ function putSession(p){try{sessionStorage.setItem("keepsake-pending-share",JSON.stringify(p));return true}catch(e){return false}}
+
+ let ok=false;
+ putIdb(payload).then(function(){ok=true}).catch(function(){}).then(function(){
+  if(putSession(payload))ok=true;
+  if(!ok){
+   mark.textContent="!";mark.className="mark bad";
+   head.textContent="Could not save";
+   msg.textContent="This browser blocked storage, so the share was not saved.";
+   hint.hidden=false;hint.textContent="Open Keepsake and add it with the Add button.";
+   open.textContent="Back to Keepsake";
+   return;
+  }
+  mark.textContent="✓";
+  head.textContent="Saved to Keepsake";
+  msg.textContent="Opening your app…";
+  open.textContent="Open Keepsake now";
+  setTimeout(function(){location.replace("./index.html?shared=1")},1200);
+ });
+})();
+</script>
+</body>
+</html>
