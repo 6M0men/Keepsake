@@ -38,6 +38,7 @@ a.sec:focus-visible,a.pri:focus-visible{outline:3px solid var(--acc);outline-off
 <p class="dim" id="hint" hidden></p>
 <a class="pri" id="open" href="./index.html">Open Keepsake</a>
 </main>
+<script src="preview.js"></script>
 <script>
 (function(){
  const q=new URLSearchParams(location.search);
@@ -91,23 +92,35 @@ a.sec:focus-visible,a.pri:focus-visible{outline:3px solid var(--acc);outline-off
  })}
  function putSession(p){try{sessionStorage.setItem("keepsake-pending-share",JSON.stringify(p));return true}catch(e){return false}}
 
- let ok=false;
- putIdb(payload).then(function(){ok=true}).catch(function(){}).then(function(){
-  if(putSession(payload))ok=true;
-  if(!ok){
-   mark.textContent="!";mark.className="mark bad";
-   head.textContent="Could not save";
-   msg.textContent="This browser blocked storage, so the share was not saved.";
-   hint.hidden=false;hint.textContent="Open Keepsake and add it with the Add button.";
-   open.textContent="Back to Keepsake";
-   return;
-  }
-  mark.textContent="✓";
-  head.textContent="Saved to Keepsake";
-  msg.textContent="Opening your app…";
-  open.textContent="Open Keepsake now";
-  setTimeout(function(){location.replace("./index.html?shared=1")},1200);
- });
+ function finish(){
+  let ok=false;
+  putIdb(payload).then(function(){ok=true}).catch(function(){}).then(function(){
+   if(putSession(payload))ok=true;
+   if(!ok){
+    mark.textContent="!";mark.className="mark bad";
+    head.textContent="Could not save";
+    msg.textContent="This browser blocked storage, so the share was not saved.";
+    hint.hidden=false;hint.textContent="Open Keepsake and add it with the Add button.";
+    open.textContent="Back to Keepsake";
+    return;
+   }
+   mark.textContent="✓";
+   head.textContent="Saved to Keepsake";
+   msg.textContent="Opening your app…";
+   open.textContent="Open Keepsake now";
+   setTimeout(function(){location.replace("./index.html?shared=1")},1200);
+  });
+ }
+
+ function prefOn(){try{return localStorage.getItem("keepsake-fetch-previews")!=="0"}catch(e){return true}}
+
+ if(prefOn()&&url&&window.KeepsakePreview){
+  msg.textContent="Reading the page…";
+  KeepsakePreview.details(url,{image:false,budget:8000}).then(function(d){
+   if(d){if(d.title)payload.title=d.title;if(d.description)payload.description=d.description;what.textContent=payload.title||url}
+   finish();
+  }).catch(finish);
+ }else finish();
 })();
 </script>
 </body>

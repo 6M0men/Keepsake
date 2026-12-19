@@ -146,11 +146,19 @@ async function copyText(){const t=JSON.stringify(toStore(false),null,1);
  toast("Copied the file as text")}
 const when=iso=>iso?new Date(iso).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"—";
 
+/* ---------- link details preference (on by default) ---------- */
+const PREF_FETCH="keepsake-fetch-previews";
+function fetchPref(){try{return localStorage.getItem(PREF_FETCH)!=="0"}catch(e){return true}}
+function setFetchPref(on){try{localStorage.setItem(PREF_FETCH,on?"1":"0")}catch(e){}}
+
 /* ---------- settings screen ---------- */
 function settingsHtml(){
  const rows=snaps.length?snaps.map((s,i)=>s).reverse().map((s,n)=>`<div class="snap"><div><b>${when(s.at)}</b><div class="dom">${s.items} items · ${s.notes} notes · ${s.folders} folders · ${s.goals} goals</div></div><button class="sec" data-set="restore" data-i="${snaps.length-1-n}">Restore</button></div>`).join("")
   :`<div class="dom">No snapshots yet. One is saved each time the app opens.</div>`;
  return `<div class="settings">
+ <section class="scard"><h3>Link details</h3>
+  <p class="dom">When you add a link, Keepsake reads the page for its title, description and image.</p>
+  <label class="swrow"><input type="checkbox" id="prefFetch"${fetchPref()?" checked":""}><span class="sw" aria-hidden="true"></span><span>Fetch link details</span></label></section>
  <section class="scard"><h3>Backup</h3>
   <p class="dom">A full snapshot is kept inside this browser every time the app opens. The last 5 are kept.</p>
   <div class="srow"><button class="pri" data-set="backup">Back up now</button></div>
@@ -303,9 +311,36 @@ function openDlg(id){
  $("f_does").value=it.does||"";iGoals=new Set(it.id?itemGoals(it).map(g=>g.id):[]);
  if(!id&&curGoal&&goalOf(curGoal))iGoals.add(curGoal);
  drawGoalPick();$("f_url").value=it.url||"";$("f_title").value=it.title||"";$("f_note").value=it.note||"";$("f_tags").value=(it.tags||[]).join(", ");$("f_img").value="";
- $("f_col").innerHTML=opts(id?it.col:cur);imgData=it.img||null;showPrev();$("dlg").showModal();
+ $("f_col").innerHTML=opts(id?it.col:cur);imgData=it.img||null;showPrev();
+ dlSeq++;dlUrl="";dlgBusy(false);previewOn();$("dlg").showModal();
 }
 function showPrev(){const p=$("prev");if(imgData){p.src=imgData;p.hidden=false}else p.hidden=true}
+
+/* ---------- link details: fill the form from the page ---------- */
+let dlSeq=0,dlUrl="";
+function dlgBusy(on,txt){const b=$("f_fetch");if(!b)return;b.disabled=!!on;b.textContent=on?(txt||"Reading the page…"):"Fetch details"}
+function okUrl(u){try{const x=new URL(u);return x.protocol==="http:"||x.protocol==="https:"}catch(e){return false}}
+function previewOn(){const on=fetchPref();if($("f_fetch"))$("f_fetch").hidden=!on;if($("f_hint"))$("f_hint").hidden=!on;return on}
+async function pullDetails(){
+ if(!previewOn())return;
+ const url=fixUrl($("f_url").value);
+ if(!okUrl(url)||dlUrl===url)return;
+ dlUrl=url;const seq=++dlSeq;dlgBusy(true);
+ let m=null;
+ try{m=await KeepsakePreview.readPage(url,8000)}catch(e){m=null}
+ if(seq!==dlSeq)return;
+ if(!m){dlUrl="";dlgBusy(false);return}
+ if(m.title&&!$("f_title").value.trim())$("f_title").value=m.title;
+ if(m.description&&!$("f_does").value.trim())$("f_does").value=m.description;
+ if(m.image&&!imgData){
+  dlgBusy(true,"Adding the image…");
+  let du=null;try{du=await KeepsakePreview.grabImage(m.image,8000)}catch(e){du=null}
+  if(seq===dlSeq&&du&&!imgData){imgData=du;showPrev()}
+ }
+ if(seq===dlSeq)dlgBusy(false);
+}
+$("f_fetch").onclick=()=>{if($("dlg").open)pullDetails()};
+$("f_url").addEventListener("blur",()=>{if($("dlg").open)pullDetails()});
 function shrink(file){
  const r=new FileReader();
  r.onload=()=>{const im=new Image();im.onload=()=>{const mx=900,s=Math.min(1,mx/Math.max(im.width,im.height));
@@ -326,7 +361,9 @@ $("save").onclick=()=>{
  render();
 };
 function drawGoalPick(){$("f_goals").innerHTML=S.goals.filter(g=>!g.done||iGoals.has(g.id)).map(g=>`<label class="pk"><input type="checkbox" data-gpick="${g.id}" ${iGoals.has(g.id)?"checked":""}> ${esc(g.name)}</label>`).join("")||`<div class="dom">No goals yet. Add one with + Add.</div>`}
-document.addEventListener("change",e=>{const d=e.target.dataset||{};if(d.pick){e.target.checked?nSel.add(d.pick):nSel.delete(d.pick)}if(d.gpick){e.target.checked?iGoals.add(d.gpick):iGoals.delete(d.gpick)}});
+document.addEventListener("change",e=>{const d=e.target.dataset||{};
+ if(e.target.id==="prefFetch"){setFetchPref(e.target.checked);toast(e.target.checked?"Link details will be fetched":"Link details stay manual")}
+ if(d.pick){e.target.checked?nSel.add(d.pick):nSel.delete(d.pick)}if(d.gpick){e.target.checked?iGoals.add(d.gpick):iGoals.delete(d.gpick)}});
 
 /* ---------- note form ---------- */
 function drawPick(){const f=$("n_f").value.toLowerCase();
@@ -453,7 +490,7 @@ async function takePendingShare(){
 async function finishShare(){
  const p=await takePendingShare();if(!p)return false;
  const t=now(),url=fixUrl(p.url||"");
- const it={id:uid(),title:(p.title||"").trim()||domain(url)||"Shared item",url,img:null,note:(p.note||"").trim(),tags:[],does:"",col:null,created_at:t,updated_at:t,deleted_at:"",date:Date.now()};
+ const it={id:uid(),title:(p.title||"").trim()||domain(url)||"Shared item",url,img:null,note:(p.note||"").trim(),tags:[],does:(p.description||"").trim(),col:null,created_at:t,updated_at:t,deleted_at:"",date:Date.now()};
  S.items.push(it);
  if(persist()){render();toast("Saved to Keepsake")}
  return true;
