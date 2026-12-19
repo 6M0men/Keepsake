@@ -160,3 +160,17 @@ h2 .ic{width:20px;height:20px;margin-right:6px}
 
 /* empty state: optional example button */
 .empty-act{margin-top:14px}
+
+/* link details */
+[hidden]{display:none!important}
+.urow{display:flex;gap:8px;align-items:center}
+.urow input{flex:1;min-width:0}
+.urow button{flex:0 0 auto;white-space:nowrap}
+.hint{margin-top:6px;word-break:normal;overflow-wrap:anywhere;line-height:1.35}
+.swrow{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:600;font-size:15px;cursor:pointer}
+.swrow input{position:absolute;opacity:0;width:1px;height:1px}
+.sw{width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s}
+.swrow input:checked + .sw{background:var(--acc)}
+.swrow input:checked + .sw::after{transform:translateX(18px)}
+.swrow input:focus-visible + .sw{outline:3px solid var(--acc);outline-offset:2px}
