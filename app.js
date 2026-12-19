@@ -71,7 +71,7 @@ async function init(){
  if(d)S=clean({...S,...d});
  if(DB.db&&!v3){try{await DB.set("state3",S);const c=await DB.get("state3");if(!c||c.items.length!==S.items.length||c.notes.length!==S.notes.length)throw 0}catch(e){DB.db=null;toast("Using basic storage. Please back up.")}}
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
- prime();render();initSnaps()}
+ prime();render();initSnaps();finishShare()}
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",2800)}
 const uid=()=>crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:r&3|8).toString(16)});
 const now=()=>new Date().toISOString();
@@ -218,7 +218,8 @@ const byDate=(a,b)=>b.date-a.date;
 const hit=(s,q)=>(s||"").toLowerCase().includes(q);
 const itemHay=i=>[i.title,i.note,i.does,i.url,(i.tags||[]).join(" "),itemGoals(i).map(g=>g.name).join(" "),S.comments.filter(c=>c.item===i.id).map(c=>c.text).join(" ")].join(" ");
 function ftree(p,d){return kids(p).map(f=>`<button class="col ${view==="folder"&&cur===f.id?"on":""}" style="padding-left:${10+d*16}px" data-c="${f.id}">${ic("folder")}${esc(f.name)}</button>`+ftree(f.id,d+1)).join("")}
-const EMPTY_ADD=`<div class="empty">Nothing here yet. Tap <b>+ Add</b> to keep a link, a note or a folder.</div>`;
+const isEmptyApp=()=>!S.items.length&&!S.notes.length&&!S.folders.length&&!S.goals.length;
+function emptyAdd(){return `<div class="empty">Nothing here yet. Tap <b>+ Add</b> to keep a link, a note or a folder.`+(isEmptyApp()?`<div class="empty-act"><button class="sec" id="seedExample">See an example</button></div>`:"")+`</div>`}
 
 function render(){
  const q=$("q").value.trim().toLowerCase();
@@ -276,7 +277,7 @@ function render(){
  else{
   crumbs=crumbHtml([{name:"Home"}]);
   const its=S.items.slice().sort(byDate);
-  body=secBlock("",its.map(i=>itemCard(i,true)).join(""))||EMPTY_ADD;
+  body=secBlock("",its.map(i=>itemCard(i,true)).join(""))||emptyAdd();
  }
  $("crumbs").innerHTML=crumbs;
  $("view").innerHTML=body;
@@ -363,6 +364,7 @@ async function newFolder(){
 /* ---------- clicks ---------- */
 document.addEventListener("click",e=>{
  const t=e.target;
+ if(t.id==="seedExample"){seedExample();return}
  const c=t.closest("[data-c]");
  if(c){view="folder";cur=c.dataset.c||null;curGoal=null;$("q").value="";closeSide();render();return}
  const g=t.closest("[data-g]");
@@ -412,6 +414,50 @@ $("impf").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileRe
 /* ---------- search ---------- */
 $("q").oninput=render;
 $("q").onkeydown=e=>{if(e.key==="Escape"){e.target.value="";render()}};
+
+/* ---------- first-run welcome ---------- */
+const WELCOME_KEY="keepsake-welcome-v4";
+function welcomeSeen(){try{return localStorage.getItem(WELCOME_KEY)==="1"}catch(e){return false}}
+function welcomeDone(){const w=$("welcome");if(w)w.hidden=true;try{localStorage.setItem(WELCOME_KEY,"1")}catch(e){}}
+function showWelcome(){const w=$("welcome");if(!w)return;w.hidden=false;const b=$("welcomeGo");if(b)b.onclick=welcomeDone}
+if(!welcomeSeen())showWelcome();
+
+/* ---------- "See an example": seeds a folder, a link, a note and a goal ---------- */
+const EX_NAME="Try this";
+function seedExample(){
+ const f=S.folders.find(x=>x.name===EX_NAME);
+ const seeded=f?S.items.filter(i=>i.col===f.id):[];
+ if(f&&seeded.length){view="folder";cur=f.id;curGoal=null;$("q").value="";render();toast("The examples are already here. Delete them whenever you like.");return}
+ if(!isEmptyApp()){toast("You already have your own things here, so nothing was added.");return}
+ const t=now(),d=Date.now(),base={created_at:t,updated_at:t,deleted_at:"",date:d};
+ const fold={id:uid(),name:EX_NAME,p:null,...base};
+ const goal={id:uid(),name:"Example: a goal",desc:"Goals group what you save around something you want to achieve. The example link and note serve this one.",done:false,...base};
+ const link={id:uid(),title:"Example: a saved link",url:"https://www.wikipedia.org/",does:"What a saved link looks like: a page, a video or a tool you want to come back to.",note:"Tap Open to visit it, or Edit to change it. Delete it whenever you like.",tags:["example"],col:fold.id,img:null,fid:"",...base};
+ const note={id:uid(),title:"Example: a note",body:"Notes are for things you write yourself: an idea, a quote, a plan.",col:fold.id,...base};
+ S.folders.push(fold);S.goals.push(goal);S.items.push(link);S.notes.push(note);
+ setEdges(link.id,"serves",[goal.id]);
+ prime();
+ if(persist()){view="folder";cur=fold.id;curGoal=null;$("q").value="";render();toast("Examples added. Delete them whenever you like.")}
+}
+
+/* ---------- share target: finish the share share-target.html handed over ---------- */
+async function takePendingShare(){
+ let p=null;
+ try{if(DB.db)p=await DB.get("pendingShare")}catch(e){}
+ if(!p){try{const s=sessionStorage.getItem("keepsake-pending-share");if(s)p=JSON.parse(s)}catch(e){}}
+ if(!p)return null;
+ try{if(DB.db)await DB.set("pendingShare",null)}catch(e){}
+ try{sessionStorage.removeItem("keepsake-pending-share")}catch(e){}
+ return p;
+}
+async function finishShare(){
+ const p=await takePendingShare();if(!p)return false;
+ const t=now(),url=fixUrl(p.url||"");
+ const it={id:uid(),title:(p.title||"").trim()||domain(url)||"Shared item",url,img:null,note:(p.note||"").trim(),tags:[],does:"",col:null,created_at:t,updated_at:t,deleted_at:"",date:Date.now()};
+ S.items.push(it);
+ if(persist()){render();toast("Saved to Keepsake")}
+ return true;
+}
 
 /* ---------- start ---------- */
 paintIcons();

@@ -52,7 +52,7 @@ dialog label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .plist{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:6px}
 .prev{max-width:100%;max-height:160px;margin-top:8px;border-radius:8px}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;display:none;z-index:9}
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);text-align:center;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;display:none;z-index:9}
 @media(max-width:700px){.app{grid-template-columns:1fr}aside{position:static;height:auto;max-height:220px}main{padding:16px}}
 
 /* ================= v4 preview additions ================= */
@@ -147,3 +147,16 @@ h2 .ic{width:20px;height:20px;margin-right:6px}
 
 .topbar input{max-width:620px}
 @media(min-width:701px){.only-phone{display:none}}
+
+/* first-run welcome */
+.welcome{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;
+ padding:24px;padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+.welcome[hidden]{display:none}
+.wcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px;max-width:420px;width:100%;box-shadow:0 12px 40px #00000022}
+.wcard h2{font-size:26px;font-weight:800;margin:0 0 12px;display:block}
+.wcard p{margin:0 0 10px;font-size:16px}
+.wcard p.dim{color:var(--mute)}
+.wcard .wgo{width:100%;margin-top:12px;padding:13px;font-size:17px}
+
+/* empty state: optional example button */
+.empty-act{margin-top:14px}
