@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keepsake recovery check</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:20px;max-width:640px;background:#eef1f6;color:#1c2740}
+@media(prefers-color-scheme:dark){body{background:#121826;color:#e8ecf5}}
+.box{border:1px solid #8896b8;border-radius:10px;padding:12px;margin:12px 0}
+button,a.b{font:inherit;padding:8px 14px;border-radius:8px;border:0;background:#e0a100;color:#1c2740;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;margin-top:6px}</style></head>
+<body><h1>Keepsake recovery check</h1>
+<p>This page only looks. It changes nothing. It checks every place older versions of Keepsake saved your data on this device and this browser.</p>
+<div id="out">Checking…</div>
+<p><a class="b" href="./index.html">Back to Keepsake</a></p>
+<script>
+const out=document.getElementById("out"),found=[];
+function count(d){if(!d||typeof d!=="object")return null;const a=d.records?d.records.length:null;
+ return a!==null?a+" records":(d.folders||[]).length+" folders, "+(d.items||[]).length+" saved items, "+(d.notes||[]).length+" notes, "+(d.goals||[]).length+" goals"}
+function add(where,d,raw){const c=count(d);found.push({where,c,raw})}
+function show(){
+ if(!found.length){out.innerHTML='<div class="box"><b>Nothing found in this browser.</b><br>Your old files were probably saved somewhere else: another browser, the installed app, or another device. Tell Claude where you used Keepsake before and we will look there.</div>';return}
+ out.innerHTML=found.map((f,i)=>'<div class="box"><b>'+f.where+'</b><br>'+(f.c||"unreadable")+'<br><button data-i="'+i+'">Download this as a file</button></div>').join("")+'<p>To bring a file back: in Keepsake, tap <b>Import / merge a file</b> and choose it. Nothing is overwritten.</p>';
+ out.onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;const f=found[i],a=document.createElement("a");a.href=URL.createObjectURL(new Blob([f.raw],{type:"application/json"}));a.download="keepsake-recovered-"+i+".json";document.body.appendChild(a);a.click();a.remove()}}
+for(const k of ["keepsake-v1","keepsake-v3"]){try{const r=localStorage.getItem(k);if(r){add("Browser storage ("+k+")",JSON.parse(r),r)}}catch(e){}}
+try{const q=indexedDB.open("keepsake");q.onerror=()=>show();q.onsuccess=()=>{const db=q.result;
+ if(!db.objectStoreNames.contains("kv")){show();return}
+ const keys=["state","state3"];let n=0;
+ keys.forEach(k=>{const g=db.transaction("kv").objectStore("kv").get(k);g.onsuccess=()=>{if(g.result)add("Database ("+k+")",g.result,JSON.stringify(g.result));if(++n===keys.length)show()};g.onerror=()=>{if(++n===keys.length)show()}})}}catch(e){show()}
+</script></body></html>

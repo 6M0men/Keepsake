@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c2740">
+<link rel="icon" href="icon-192.png">
+<title>Keepsake</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+<aside>
+<h1>Keepsake</h1>
+<div id="cols"></div>
+<div class="side-actions">
+<button class="ghost" id="newGoal">+ New goal</button>
+<button class="ghost" id="exp">Back up everything</button>
+<button class="ghost" id="expi">Export for Instinct</button>
+<button class="ghost" id="imp">Import / merge a file</button>
+<input type="file" id="impf" accept=".json" hidden>
+<a class="ghost" href="recover.html" style="text-align:center;text-decoration:none">Recovery check</a>
+<div class="dom" style="opacity:.6;margin-top:6px">Version 3</div>
+</div>
+</aside>
+<main>
+<div class="bar">
+<input id="q" type="search" placeholder="Search everything…" aria-label="Search">
+<button class="sec" id="newFolder">+ Folder</button>
+<button class="sec" id="newNote">+ Note</button>
+<button class="pri" id="add">+ Save item</button>
+</div>
+<h2 id="title"></h2>
+<div id="gdesc"></div>
+<div class="grid" id="grid"></div>
+</main>
+</div>
+
+<dialog id="dlg">
+<h2 id="dt">Save something</h2>
+<label for="f_url">Link (optional)</label>
+<input id="f_url" placeholder="https://…">
+<label for="f_img">Image or screenshot (optional)</label>
+<input id="f_img" type="file" accept="image/*">
+<div class="dom">Tip: copy a screenshot and press Ctrl+V while this window is open.</div>
+<img id="prev" class="prev" alt="" hidden>
+<label for="f_title">Title</label>
+<input id="f_title" placeholder="What is it?">
+<label for="f_does">What does it do?</label>
+<input id="f_does" placeholder="e.g. Free tool that removes image backgrounds">
+<label>Goals it serves</label>
+<div id="f_goals" class="plist"></div>
+<label for="f_note">Why did you save it? How will you use it?</label>
+<textarea id="f_note" rows="3"></textarea>
+<label for="f_tags">Tags (separate with commas)</label>
+<input id="f_tags" placeholder="recipe, idea, study">
+<label for="f_col">Folder</label>
+<select id="f_col"></select>
+<div class="row"><button class="sec" id="cancel">Cancel</button><button class="pri" id="save">Save</button></div>
+</dialog>
+<dialog id="ndlg"><h2>Note</h2>
+<label for="n_title">Title (optional)</label><input id="n_title">
+<label for="n_body">Write your note</label><textarea id="n_body" rows="6"></textarea>
+<label for="n_col">Folder</label><select id="n_col"></select>
+<label for="n_f">Link to saved items</label><input id="n_f" placeholder="Filter your saved items…"><div id="n_list" class="plist"></div>
+<div class="dom">Tip: if your note mentions the title of a saved item, it is linked automatically.</div>
+<div class="row"><button class="sec" id="n_cancel">Cancel</button><button class="pri" id="n_save">Save note</button></div></dialog>
+<dialog id="gdlg"><h2 id="g_t">New goal</h2>
+<label for="g_name">Goal</label><input id="g_name" placeholder="What do you want to achieve?">
+<label for="g_desc">Why does it matter? What does success look like?</label><textarea id="g_desc" rows="4"></textarea>
+<div class="row"><button class="sec" id="g_cancel">Cancel</button><button class="pri" id="g_save">Save goal</button></div></dialog>
+<dialog id="big"><img id="bigimg" alt="" style="width:100%"><div class="row"><button class="sec" id="closebig">Close</button></div></dialog>
+<dialog id="adlg"><p id="a_msg" style="margin:0 0 10px;font-weight:600"></p><input id="a_in" aria-label="Name"><div class="row"><button class="sec" id="a_no">Cancel</button><button class="pri" id="a_ok">OK</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
