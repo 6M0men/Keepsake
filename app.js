@@ -125,22 +125,35 @@ async function loadSnaps(){snaps=[];if(!DB.db)return;
 async function snapNow(force){if(!DB.db)return false;
  const body=JSON.stringify(toStore(true)),last=snaps[snaps.length-1];
  if(!force&&last&&last.body===body)return false;
- snaps.push({at:now(),body,items:S.items.length,notes:S.notes.length,folders:S.folders.length,goals:S.goals.length});
- if(snaps.length>5)snaps=snaps.slice(-5);
- try{await DB.set("backups",snaps);return true}catch(e){return false}}
-function initSnaps(){loadSnaps().then(()=>snapNow())}
+ const make=(b,noImg)=>({at:now(),body:b,noImg:!!noImg,items:S.items.length,notes:S.notes.length,folders:S.folders.length,goals:S.goals.length});
+ const trySave=async list=>{try{await DB.set("backups",list);snaps=list;return true}catch(e){return false}};
+ // Keep the newest 5. If the browser refuses for space, drop the oldest and retry.
+ let next=snaps.concat([make(body)]).slice(-5);
+ while(next.length>1){if(await trySave(next))return true;next=next.slice(1)}
+ if(await trySave(next))return true;
+ // Last resort: a snapshot without images is far smaller, and still protects every record.
+ const small=[make(JSON.stringify(toStore(false)),true)];
+ if(await trySave(small)){toast("Backup saved without images: storage is full");return true}
+ return false}
+function initSnaps(){loadSnaps().then(()=>{snapNow();setInterval(()=>snapNow(),1800000)})}
+// An installed app can stay open for days, so back up when it goes to the background too.
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")snapNow()});
 const lastBackup=()=>snaps.length?snaps[snaps.length-1].at:"";
 
 /* ---------- export / import ---------- */
 function dl(o,name){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:"application/json"}));
  a.download=name+"-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove()}
-async function markExport(){lastExportAt=now();if(DB.db){try{await DB.set("lastExportAt",lastExportAt)}catch(e){}}}
+async function markExport(at){lastExportAt=at||now();if(DB.db){try{await DB.set("lastExportAt",lastExportAt)}catch(e){}}}
+// The anchor is taken before the file is built, so nothing edited during the export is skipped next time.
 function changesSince(){const t=Date.parse(lastExportAt)||0,o=toStore(true);
+ o.since=lastExportAt||null;
  o.records=o.records.filter(r=>Date.parse(r.updated_at)>t);
  o.edges=o.edges.filter(e=>Date.parse(e.updated_at)>t);
  const keep=new Set(o.records.filter(r=>r.type==="item").map(r=>r.id));
  Object.keys(o.localImages||{}).forEach(k=>{if(!keep.has(k))delete o.localImages[k]});
  return o}
+function changesCount(){const t=Date.parse(lastExportAt)||0,o=toStore(false);
+ return o.records.filter(r=>Date.parse(r.updated_at)>t).length+o.edges.filter(e=>Date.parse(e.updated_at)>t).length}
 async function copyText(){const t=JSON.stringify(toStore(false),null,1);
  try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}
  toast("Copied the file as text")}
@@ -153,6 +166,7 @@ function setFetchPref(on){try{localStorage.setItem(PREF_FETCH,on?"1":"0")}catch(
 
 /* ---------- settings screen ---------- */
 function settingsHtml(){
+ const cc=lastExportAt?changesCount():0;
  const rows=snaps.length?snaps.map((s,i)=>s).reverse().map((s,n)=>`<div class="snap"><div><b>${when(s.at)}</b><div class="dom">${s.items} items · ${s.notes} notes · ${s.folders} folders · ${s.goals} goals</div></div><button class="sec" data-set="restore" data-i="${snaps.length-1-n}">Restore</button></div>`).join("")
   :`<div class="dom">No snapshots yet. One is saved each time the app opens.</div>`;
  return `<div class="settings">
@@ -160,13 +174,13 @@ function settingsHtml(){
   <p class="dom">When you add a link, Keepsake reads the page for its title, description and image.</p>
   <label class="swrow"><input type="checkbox" id="prefFetch"${fetchPref()?" checked":""}><span class="sw" aria-hidden="true"></span><span>Fetch link details</span></label></section>
  <section class="scard"><h3>Backup</h3>
-  <p class="dom">A full snapshot is kept inside this browser every time the app opens. The last 5 are kept.</p>
+  <p class="dom">A full snapshot is kept inside this browser when the app opens, when it goes to the background, and every 30 minutes while it is open. The last 5 are kept.</p>
   <div class="srow"><button class="pri" data-set="backup">Back up now</button></div>
   <div class="snaps">${rows}</div></section>
  <section class="scard"><h3>Export</h3>
   <p class="dom">A file you can keep, edit, or hand to your assistant.</p>
   <div class="srow"><button class="sec" data-set="expall">Export everything</button><button class="sec" data-set="expchg">Export changes since last export</button><button class="sec" data-set="copy">Copy as text</button></div>
-  <p class="dom" style="margin-top:8px">Last export: ${lastExportAt?when(lastExportAt):"never"}</p></section>
+  <p class="dom" style="margin-top:8px">Last export: ${lastExportAt?when(lastExportAt):"never"}${lastExportAt?` · ${cc} record${cc===1?"":"s"} changed since then`:""}</p></section>
  <section class="scard"><h3>Import</h3>
   <p class="dom">Merges a Keepsake file into what is here. Newer edits win; nothing is replaced wholesale.</p>
   <div class="srow"><button class="sec" data-set="imp">Import / merge a file</button></div></section>
@@ -174,7 +188,7 @@ function settingsHtml(){
   <p class="dom">Looks for Keepsake data anywhere in this browser. It changes nothing.</p>
   <div class="srow"><a class="sec" href="recover.html">Open recovery check</a></div></section>
  <section class="scard"><h3>About</h3>
-  <p class="dom">Keepsake v4 · ${S.items.length} items · ${S.notes.length} notes · ${S.folders.length} folders · ${S.goals.length} goals</p>
+  <p class="dom">Keepsake v5 · ${S.items.length} items · ${S.notes.length} notes · ${S.folders.length} folders · ${S.goals.length} goals</p>
   <p class="dom" id="storageUsed">Storage: checking…</p>
   <p class="dom">Last backup: ${lastBackup()?when(lastBackup()):"none yet"}</p></section>
  </div>`}
@@ -189,10 +203,11 @@ async function settingsAction(a,i){
   try{const d=JSON.parse(s.body);S=clean(fromStore(d));prime();persist();view="all";cur=null;curGoal=null;render();toast("Snapshot restored")}
   catch(x){toast("That snapshot could not be read.")}
   return}
- if(a==="expall"){dl(toStore(true),"keepsake-export");markExport();toast("Exported everything");if(view==="settings")render();return}
- if(a==="expchg"){const o=changesSince();
-  if(!o.records.length&&!o.edges.length){toast("Nothing has changed since your last export.");return}
-  dl(o,"keepsake-changes");markExport();toast("Exported the changes");if(view==="settings")render();return}
+ if(a==="expall"){const t0=now(),o=toStore(true);o.exportedAt=t0;dl(o,"keepsake-export");markExport(t0);toast("Exported everything");if(view==="settings")render();return}
+ if(a==="expchg"){const had=!!lastExportAt,t0=now(),o=changesSince();o.exportedAt=t0;
+  if(!o.records.length&&!o.edges.length){toast(had?"Nothing has changed since your last export.":"Nothing saved yet, so there is nothing to export.");return}
+  dl(o,"keepsake-changes");markExport(t0);
+  toast(had?"Exported the changes":"No earlier export, so this file has everything");if(view==="settings")render();return}
  if(a==="copy"){copyText();return}
  if(a==="imp"){$("impf").click();return}
  if(a==="settings"){view="settings";cur=null;curGoal=null;$("q").value="";closeSide();render();return}
@@ -440,8 +455,9 @@ $("impf").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileRe
    (d.records||[]).forEach(x=>{if(!COLL[x.type]){skipped++;return}const b=before.get(x.id);
     if(!b)added++;else if((x.updated_at||"")>(b.updated_at||""))updated++;else same++});
    const summary=added+" new, "+updated+" newer, "+same+" unchanged"+(skipped?", "+skipped+" skipped":"");
-   ask("Merge this file? "+summary+". Nothing is replaced wholesale.",null,"Merge").then(ok=>{
+   ask("Merge this file? "+summary+". Nothing is replaced wholesale.",null,"Merge").then(async ok=>{
     if(!ok)return;
+    await snapNow(true);          // a pre-merge snapshot, so a merge can be undone from Backup
     S=fromStore(mergeStore(toStore(true),d));prime();persist();cur=null;curGoal=null;view="all";render();
     ask("Merge done. "+summary+".",null,"OK")});
   }catch(x){toast("That file is not a Keepsake file this version can read.")}
