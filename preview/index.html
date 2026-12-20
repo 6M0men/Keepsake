@@ -11,6 +11,14 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div class="welcome" id="welcome" hidden>
+<div class="wcard">
+<h2>Keepsake</h2>
+<p>Keepsake keeps the links, notes and folders you want to keep, only on your phone.</p>
+<p class="dim">Nothing leaves this device.</p>
+<button class="pri wgo" id="welcomeGo">Get started</button>
+</div>
+</div>
 <div class="scrim" id="scrim"></div>
 <div class="app">
 <aside id="side">
@@ -48,7 +56,8 @@
 <dialog id="dlg">
 <h2 id="dt">Save a link</h2>
 <label for="f_url">Link (optional)</label>
-<input id="f_url" placeholder="https://…">
+<div class="urow"><input id="f_url" placeholder="https://…"><button class="sec" id="f_fetch" type="button">Fetch details</button></div>
+<div class="dom hint" id="f_hint">The page is read through a public preview service, so the link address is sent to it.</div>
 <label for="f_img">Image or screenshot (optional)</label>
 <input id="f_img" type="file" accept="image/*">
 <div class="dom">Tip: copy a screenshot and press Ctrl+V while this window is open.</div>
@@ -85,6 +94,7 @@
 <dialog id="adlg"><p id="a_msg" style="margin:0 0 10px;font-weight:600"></p><input id="a_in" aria-label="Name"><div class="row"><button class="sec" id="a_no">Cancel</button><button class="pri" id="a_ok">OK</button></div></dialog>
 <div id="toast" role="status"></div>
 
+<script src="preview.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

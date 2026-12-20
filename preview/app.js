@@ -71,7 +71,7 @@ async function init(){
  if(d)S=clean({...S,...d});
  if(DB.db&&!v3){try{await DB.set("state3",S);const c=await DB.get("state3");if(!c||c.items.length!==S.items.length||c.notes.length!==S.notes.length)throw 0}catch(e){DB.db=null;toast("Using basic storage. Please back up.")}}
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
- prime();render();initSnaps()}
+ prime();render();initSnaps();finishShare()}
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",2800)}
 const uid=()=>crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:r&3|8).toString(16)});
 const now=()=>new Date().toISOString();
@@ -125,40 +125,62 @@ async function loadSnaps(){snaps=[];if(!DB.db)return;
 async function snapNow(force){if(!DB.db)return false;
  const body=JSON.stringify(toStore(true)),last=snaps[snaps.length-1];
  if(!force&&last&&last.body===body)return false;
- snaps.push({at:now(),body,items:S.items.length,notes:S.notes.length,folders:S.folders.length,goals:S.goals.length});
- if(snaps.length>5)snaps=snaps.slice(-5);
- try{await DB.set("backups",snaps);return true}catch(e){return false}}
-function initSnaps(){loadSnaps().then(()=>snapNow())}
+ const make=(b,noImg)=>({at:now(),body:b,noImg:!!noImg,items:S.items.length,notes:S.notes.length,folders:S.folders.length,goals:S.goals.length});
+ const trySave=async list=>{try{await DB.set("backups",list);snaps=list;return true}catch(e){return false}};
+ // Keep the newest 5. If the browser refuses for space, drop the oldest and retry.
+ let next=snaps.concat([make(body)]).slice(-5);
+ while(next.length>1){if(await trySave(next))return true;next=next.slice(1)}
+ if(await trySave(next))return true;
+ // Last resort: a snapshot without images is far smaller, and still protects every record.
+ const small=[make(JSON.stringify(toStore(false)),true)];
+ if(await trySave(small)){toast("Backup saved without images: storage is full");return true}
+ return false}
+function initSnaps(){loadSnaps().then(()=>{snapNow();setInterval(()=>snapNow(),1800000)})}
+// An installed app can stay open for days, so back up when it goes to the background too.
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")snapNow()});
 const lastBackup=()=>snaps.length?snaps[snaps.length-1].at:"";
 
 /* ---------- export / import ---------- */
 function dl(o,name){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:"application/json"}));
  a.download=name+"-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove()}
-async function markExport(){lastExportAt=now();if(DB.db){try{await DB.set("lastExportAt",lastExportAt)}catch(e){}}}
+async function markExport(at){lastExportAt=at||now();if(DB.db){try{await DB.set("lastExportAt",lastExportAt)}catch(e){}}}
+// The anchor is taken before the file is built, so nothing edited during the export is skipped next time.
 function changesSince(){const t=Date.parse(lastExportAt)||0,o=toStore(true);
+ o.since=lastExportAt||null;
  o.records=o.records.filter(r=>Date.parse(r.updated_at)>t);
  o.edges=o.edges.filter(e=>Date.parse(e.updated_at)>t);
  const keep=new Set(o.records.filter(r=>r.type==="item").map(r=>r.id));
  Object.keys(o.localImages||{}).forEach(k=>{if(!keep.has(k))delete o.localImages[k]});
  return o}
+function changesCount(){const t=Date.parse(lastExportAt)||0,o=toStore(false);
+ return o.records.filter(r=>Date.parse(r.updated_at)>t).length+o.edges.filter(e=>Date.parse(e.updated_at)>t).length}
 async function copyText(){const t=JSON.stringify(toStore(false),null,1);
  try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}
  toast("Copied the file as text")}
 const when=iso=>iso?new Date(iso).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"—";
 
+/* ---------- link details preference (on by default) ---------- */
+const PREF_FETCH="keepsake-fetch-previews";
+function fetchPref(){try{return localStorage.getItem(PREF_FETCH)!=="0"}catch(e){return true}}
+function setFetchPref(on){try{localStorage.setItem(PREF_FETCH,on?"1":"0")}catch(e){}}
+
 /* ---------- settings screen ---------- */
 function settingsHtml(){
+ const cc=lastExportAt?changesCount():0;
  const rows=snaps.length?snaps.map((s,i)=>s).reverse().map((s,n)=>`<div class="snap"><div><b>${when(s.at)}</b><div class="dom">${s.items} items · ${s.notes} notes · ${s.folders} folders · ${s.goals} goals</div></div><button class="sec" data-set="restore" data-i="${snaps.length-1-n}">Restore</button></div>`).join("")
   :`<div class="dom">No snapshots yet. One is saved each time the app opens.</div>`;
  return `<div class="settings">
+ <section class="scard"><h3>Link details</h3>
+  <p class="dom">When you add a link, Keepsake reads the page for its title, description and image.</p>
+  <label class="swrow"><input type="checkbox" id="prefFetch"${fetchPref()?" checked":""}><span class="sw" aria-hidden="true"></span><span>Fetch link details</span></label></section>
  <section class="scard"><h3>Backup</h3>
-  <p class="dom">A full snapshot is kept inside this browser every time the app opens. The last 5 are kept.</p>
+  <p class="dom">A full snapshot is kept inside this browser when the app opens, when it goes to the background, and every 30 minutes while it is open. The last 5 are kept.</p>
   <div class="srow"><button class="pri" data-set="backup">Back up now</button></div>
   <div class="snaps">${rows}</div></section>
  <section class="scard"><h3>Export</h3>
   <p class="dom">A file you can keep, edit, or hand to your assistant.</p>
   <div class="srow"><button class="sec" data-set="expall">Export everything</button><button class="sec" data-set="expchg">Export changes since last export</button><button class="sec" data-set="copy">Copy as text</button></div>
-  <p class="dom" style="margin-top:8px">Last export: ${lastExportAt?when(lastExportAt):"never"}</p></section>
+  <p class="dom" style="margin-top:8px">Last export: ${lastExportAt?when(lastExportAt):"never"}${lastExportAt?` · ${cc} record${cc===1?"":"s"} changed since then`:""}</p></section>
  <section class="scard"><h3>Import</h3>
   <p class="dom">Merges a Keepsake file into what is here. Newer edits win; nothing is replaced wholesale.</p>
   <div class="srow"><button class="sec" data-set="imp">Import / merge a file</button></div></section>
@@ -166,7 +188,7 @@ function settingsHtml(){
   <p class="dom">Looks for Keepsake data anywhere in this browser. It changes nothing.</p>
   <div class="srow"><a class="sec" href="recover.html">Open recovery check</a></div></section>
  <section class="scard"><h3>About</h3>
-  <p class="dom">Keepsake v4 preview · ${S.items.length} items · ${S.notes.length} notes · ${S.folders.length} folders · ${S.goals.length} goals</p>
+  <p class="dom">Keepsake v5 · ${S.items.length} items · ${S.notes.length} notes · ${S.folders.length} folders · ${S.goals.length} goals</p>
   <p class="dom" id="storageUsed">Storage: checking…</p>
   <p class="dom">Last backup: ${lastBackup()?when(lastBackup()):"none yet"}</p></section>
  </div>`}
@@ -181,10 +203,11 @@ async function settingsAction(a,i){
   try{const d=JSON.parse(s.body);S=clean(fromStore(d));prime();persist();view="all";cur=null;curGoal=null;render();toast("Snapshot restored")}
   catch(x){toast("That snapshot could not be read.")}
   return}
- if(a==="expall"){dl(toStore(true),"keepsake-export");markExport();toast("Exported everything");if(view==="settings")render();return}
- if(a==="expchg"){const o=changesSince();
-  if(!o.records.length&&!o.edges.length){toast("Nothing has changed since your last export.");return}
-  dl(o,"keepsake-changes");markExport();toast("Exported the changes");if(view==="settings")render();return}
+ if(a==="expall"){const t0=now(),o=toStore(true);o.exportedAt=t0;dl(o,"keepsake-export");markExport(t0);toast("Exported everything");if(view==="settings")render();return}
+ if(a==="expchg"){const had=!!lastExportAt,t0=now(),o=changesSince();o.exportedAt=t0;
+  if(!o.records.length&&!o.edges.length){toast(had?"Nothing has changed since your last export.":"Nothing saved yet, so there is nothing to export.");return}
+  dl(o,"keepsake-changes");markExport(t0);
+  toast(had?"Exported the changes":"No earlier export, so this file has everything");if(view==="settings")render();return}
  if(a==="copy"){copyText();return}
  if(a==="imp"){$("impf").click();return}
  if(a==="settings"){view="settings";cur=null;curGoal=null;$("q").value="";closeSide();render();return}
@@ -218,7 +241,8 @@ const byDate=(a,b)=>b.date-a.date;
 const hit=(s,q)=>(s||"").toLowerCase().includes(q);
 const itemHay=i=>[i.title,i.note,i.does,i.url,(i.tags||[]).join(" "),itemGoals(i).map(g=>g.name).join(" "),S.comments.filter(c=>c.item===i.id).map(c=>c.text).join(" ")].join(" ");
 function ftree(p,d){return kids(p).map(f=>`<button class="col ${view==="folder"&&cur===f.id?"on":""}" style="padding-left:${10+d*16}px" data-c="${f.id}">${ic("folder")}${esc(f.name)}</button>`+ftree(f.id,d+1)).join("")}
-const EMPTY_ADD=`<div class="empty">Nothing here yet. Tap <b>+ Add</b> to keep a link, a note or a folder.</div>`;
+const isEmptyApp=()=>!S.items.length&&!S.notes.length&&!S.folders.length&&!S.goals.length;
+function emptyAdd(){return `<div class="empty">Nothing here yet. Tap <b>+ Add</b> to keep a link, a note or a folder.`+(isEmptyApp()?`<div class="empty-act"><button class="sec" id="seedExample">See an example</button></div>`:"")+`</div>`}
 
 function render(){
  const q=$("q").value.trim().toLowerCase();
@@ -276,7 +300,7 @@ function render(){
  else{
   crumbs=crumbHtml([{name:"Home"}]);
   const its=S.items.slice().sort(byDate);
-  body=secBlock("",its.map(i=>itemCard(i,true)).join(""))||EMPTY_ADD;
+  body=secBlock("",its.map(i=>itemCard(i,true)).join(""))||emptyAdd();
  }
  $("crumbs").innerHTML=crumbs;
  $("view").innerHTML=body;
@@ -302,9 +326,36 @@ function openDlg(id){
  $("f_does").value=it.does||"";iGoals=new Set(it.id?itemGoals(it).map(g=>g.id):[]);
  if(!id&&curGoal&&goalOf(curGoal))iGoals.add(curGoal);
  drawGoalPick();$("f_url").value=it.url||"";$("f_title").value=it.title||"";$("f_note").value=it.note||"";$("f_tags").value=(it.tags||[]).join(", ");$("f_img").value="";
- $("f_col").innerHTML=opts(id?it.col:cur);imgData=it.img||null;showPrev();$("dlg").showModal();
+ $("f_col").innerHTML=opts(id?it.col:cur);imgData=it.img||null;showPrev();
+ dlSeq++;dlUrl="";dlgBusy(false);previewOn();$("dlg").showModal();
 }
 function showPrev(){const p=$("prev");if(imgData){p.src=imgData;p.hidden=false}else p.hidden=true}
+
+/* ---------- link details: fill the form from the page ---------- */
+let dlSeq=0,dlUrl="";
+function dlgBusy(on,txt){const b=$("f_fetch");if(!b)return;b.disabled=!!on;b.textContent=on?(txt||"Reading the page…"):"Fetch details"}
+function okUrl(u){try{const x=new URL(u);return x.protocol==="http:"||x.protocol==="https:"}catch(e){return false}}
+function previewOn(){const on=fetchPref();if($("f_fetch"))$("f_fetch").hidden=!on;if($("f_hint"))$("f_hint").hidden=!on;return on}
+async function pullDetails(){
+ if(!previewOn())return;
+ const url=fixUrl($("f_url").value);
+ if(!okUrl(url)||dlUrl===url)return;
+ dlUrl=url;const seq=++dlSeq;dlgBusy(true);
+ let m=null;
+ try{m=await KeepsakePreview.readPage(url,8000)}catch(e){m=null}
+ if(seq!==dlSeq)return;
+ if(!m){dlUrl="";dlgBusy(false);return}
+ if(m.title&&!$("f_title").value.trim())$("f_title").value=m.title;
+ if(m.description&&!$("f_does").value.trim())$("f_does").value=m.description;
+ if(m.image&&!imgData){
+  dlgBusy(true,"Adding the image…");
+  let du=null;try{du=await KeepsakePreview.grabImage(m.image,8000)}catch(e){du=null}
+  if(seq===dlSeq&&du&&!imgData){imgData=du;showPrev()}
+ }
+ if(seq===dlSeq)dlgBusy(false);
+}
+$("f_fetch").onclick=()=>{if($("dlg").open)pullDetails()};
+$("f_url").addEventListener("blur",()=>{if($("dlg").open)pullDetails()});
 function shrink(file){
  const r=new FileReader();
  r.onload=()=>{const im=new Image();im.onload=()=>{const mx=900,s=Math.min(1,mx/Math.max(im.width,im.height));
@@ -325,7 +376,9 @@ $("save").onclick=()=>{
  render();
 };
 function drawGoalPick(){$("f_goals").innerHTML=S.goals.filter(g=>!g.done||iGoals.has(g.id)).map(g=>`<label class="pk"><input type="checkbox" data-gpick="${g.id}" ${iGoals.has(g.id)?"checked":""}> ${esc(g.name)}</label>`).join("")||`<div class="dom">No goals yet. Add one with + Add.</div>`}
-document.addEventListener("change",e=>{const d=e.target.dataset||{};if(d.pick){e.target.checked?nSel.add(d.pick):nSel.delete(d.pick)}if(d.gpick){e.target.checked?iGoals.add(d.gpick):iGoals.delete(d.gpick)}});
+document.addEventListener("change",e=>{const d=e.target.dataset||{};
+ if(e.target.id==="prefFetch"){setFetchPref(e.target.checked);toast(e.target.checked?"Link details will be fetched":"Link details stay manual")}
+ if(d.pick){e.target.checked?nSel.add(d.pick):nSel.delete(d.pick)}if(d.gpick){e.target.checked?iGoals.add(d.gpick):iGoals.delete(d.gpick)}});
 
 /* ---------- note form ---------- */
 function drawPick(){const f=$("n_f").value.toLowerCase();
@@ -363,6 +416,7 @@ async function newFolder(){
 /* ---------- clicks ---------- */
 document.addEventListener("click",e=>{
  const t=e.target;
+ if(t.id==="seedExample"){seedExample();return}
  const c=t.closest("[data-c]");
  if(c){view="folder";cur=c.dataset.c||null;curGoal=null;$("q").value="";closeSide();render();return}
  const g=t.closest("[data-g]");
@@ -401,8 +455,9 @@ $("impf").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileRe
    (d.records||[]).forEach(x=>{if(!COLL[x.type]){skipped++;return}const b=before.get(x.id);
     if(!b)added++;else if((x.updated_at||"")>(b.updated_at||""))updated++;else same++});
    const summary=added+" new, "+updated+" newer, "+same+" unchanged"+(skipped?", "+skipped+" skipped":"");
-   ask("Merge this file? "+summary+". Nothing is replaced wholesale.",null,"Merge").then(ok=>{
+   ask("Merge this file? "+summary+". Nothing is replaced wholesale.",null,"Merge").then(async ok=>{
     if(!ok)return;
+    await snapNow(true);          // a pre-merge snapshot, so a merge can be undone from Backup
     S=fromStore(mergeStore(toStore(true),d));prime();persist();cur=null;curGoal=null;view="all";render();
     ask("Merge done. "+summary+".",null,"OK")});
   }catch(x){toast("That file is not a Keepsake file this version can read.")}
@@ -413,7 +468,51 @@ $("impf").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileRe
 $("q").oninput=render;
 $("q").onkeydown=e=>{if(e.key==="Escape"){e.target.value="";render()}};
 
+/* ---------- first-run welcome ---------- */
+const WELCOME_KEY="keepsake-welcome-v4";
+function welcomeSeen(){try{return localStorage.getItem(WELCOME_KEY)==="1"}catch(e){return false}}
+function welcomeDone(){const w=$("welcome");if(w)w.hidden=true;try{localStorage.setItem(WELCOME_KEY,"1")}catch(e){}}
+function showWelcome(){const w=$("welcome");if(!w)return;w.hidden=false;const b=$("welcomeGo");if(b)b.onclick=welcomeDone}
+if(!welcomeSeen())showWelcome();
+
+/* ---------- "See an example": seeds a folder, a link, a note and a goal ---------- */
+const EX_NAME="Try this";
+function seedExample(){
+ const f=S.folders.find(x=>x.name===EX_NAME);
+ const seeded=f?S.items.filter(i=>i.col===f.id):[];
+ if(f&&seeded.length){view="folder";cur=f.id;curGoal=null;$("q").value="";render();toast("The examples are already here. Delete them whenever you like.");return}
+ if(!isEmptyApp()){toast("You already have your own things here, so nothing was added.");return}
+ const t=now(),d=Date.now(),base={created_at:t,updated_at:t,deleted_at:"",date:d};
+ const fold={id:uid(),name:EX_NAME,p:null,...base};
+ const goal={id:uid(),name:"Example: a goal",desc:"Goals group what you save around something you want to achieve. The example link and note serve this one.",done:false,...base};
+ const link={id:uid(),title:"Example: a saved link",url:"https://www.wikipedia.org/",does:"What a saved link looks like: a page, a video or a tool you want to come back to.",note:"Tap Open to visit it, or Edit to change it. Delete it whenever you like.",tags:["example"],col:fold.id,img:null,fid:"",...base};
+ const note={id:uid(),title:"Example: a note",body:"Notes are for things you write yourself: an idea, a quote, a plan.",col:fold.id,...base};
+ S.folders.push(fold);S.goals.push(goal);S.items.push(link);S.notes.push(note);
+ setEdges(link.id,"serves",[goal.id]);
+ prime();
+ if(persist()){view="folder";cur=fold.id;curGoal=null;$("q").value="";render();toast("Examples added. Delete them whenever you like.")}
+}
+
+/* ---------- share target: finish the share share-target.html handed over ---------- */
+async function takePendingShare(){
+ let p=null;
+ try{if(DB.db)p=await DB.get("pendingShare")}catch(e){}
+ if(!p){try{const s=sessionStorage.getItem("keepsake-pending-share");if(s)p=JSON.parse(s)}catch(e){}}
+ if(!p)return null;
+ try{if(DB.db)await DB.set("pendingShare",null)}catch(e){}
+ try{sessionStorage.removeItem("keepsake-pending-share")}catch(e){}
+ return p;
+}
+async function finishShare(){
+ const p=await takePendingShare();if(!p)return false;
+ const t=now(),url=fixUrl(p.url||"");
+ const it={id:uid(),title:(p.title||"").trim()||domain(url)||"Shared item",url,img:null,note:(p.note||"").trim(),tags:[],does:(p.description||"").trim(),col:null,created_at:t,updated_at:t,deleted_at:"",date:Date.now()};
+ S.items.push(it);
+ if(persist()){render();toast("Saved to Keepsake")}
+ return true;
+}
+
 /* ---------- start ---------- */
 paintIcons();
 init();
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{}))}
