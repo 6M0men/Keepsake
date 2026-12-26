@@ -62,10 +62,17 @@ jobs:
           cat /tmp/notes.md
 
       - name: Publish the release
+        # One stable tag and one stable link, so the address he shares never changes:
+        #   /releases/latest/download/keepsake.apk
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "apk-${{ github.run_number }}" keepsake.apk \
-            --title "Keepsake APK ${{ github.run_number }}" \
-            --notes-file /tmp/notes.md \
-            --latest
+          if gh release view apk-latest > /dev/null 2>&1; then
+            gh release upload apk-latest keepsake.apk --clobber
+            gh release edit apk-latest --title "Keepsake APK" --notes-file /tmp/notes.md --latest
+          else
+            gh release create apk-latest keepsake.apk \
+              --title "Keepsake APK" \
+              --notes-file /tmp/notes.md \
+              --latest
+          fi
