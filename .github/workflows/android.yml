@@ -1,0 +1,71 @@
+name: Android APK
+
+# Builds the Keepsake wrapper APK and publishes it as a release asset, so there is
+# always a public download link: /releases/latest/download/keepsake.apk
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build the APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Read what was built
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          APK=android/build/outputs/apk/debug/android-debug.apk
+          if [ ! -f "$APK" ]; then APK="$(find android/build/outputs -name '*.apk' | head -1)"; fi
+          echo "APK=$APK"
+          "$BT/aapt" dump badging "$APK" > /tmp/badging.txt || true
+          cp "$APK" keepsake.apk
+          ls -l keepsake.apk
+          grep -E "^(package|application-label|uses-permission|launchable-activity)" /tmp/badging.txt || true
+
+      - name: Write the release notes
+        run: |
+          {
+            echo "## Keepsake APK"
+            echo ""
+            echo "**عربي** — نزّل الملف ده على تلفون أندرويد، واضغط عليه، ووافق على \\"تثبيت من مصدر غير معروف\\" لو ظهرت الرسالة. بعد كده افتح التطبيق واختار: على التلفون ده، أو في Google Sheet بتاعك."
+            echo ""
+            echo "**English** — Download the APK on an Android phone, tap it, and allow \\"install from unknown sources\\" if Android asks. Open the app and pick: keep links on this phone, or use your own Google Sheet."
+            echo ""
+            echo "Then share any page to Keepsake from the Share menu. The app is a wrapper around the web app, so it updates itself."
+            echo ""
+            echo '```'
+            grep -E "^(package|application-label|uses-permission|launchable-activity)" /tmp/badging.txt || echo "no aapt output"
+            echo '```'
+          } > /tmp/notes.md
+          cat /tmp/notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-${{ github.run_number }}" keepsake.apk \
+            --title "Keepsake APK ${{ github.run_number }}" \
+            --notes-file /tmp/notes.md \
+            --latest
