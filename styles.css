@@ -126,7 +126,7 @@ button, input, textarea, select {
 
 .pill {
   position: absolute;
-  left: 7px;
+  inset-inline-start: 7px;
   top: 7px;
   max-width: calc(100% - 14px);
   font-style: normal;
@@ -250,6 +250,8 @@ button, input, textarea, select {
 dialog.sheet {
   padding: 0;
   border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg2);
   color: var(--text);
   width: 100%;
@@ -437,3 +439,29 @@ code {
   .top { max-width: 620px; margin: 0 auto; }
   dialog.sheet { border-radius: 18px; margin: auto; }
 }
+
+/* ---------- first run & language ---------- */
+.topbtns { display: flex; align-items: center; gap: 2px; }
+.langbtn { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.02em; min-width: 34px; color: var(--dim); }
+
+dialog.sheet > .choice {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 14px 16px;
+  text-align: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+dialog.sheet > .choice b { display: block; font-size: 1rem; font-weight: 650; margin-bottom: 4px; }
+dialog.sheet > .choice span { display: block; color: var(--dim); font-size: 0.84rem; line-height: 1.4; }
+dialog.sheet > .choice:active { border-color: var(--accent); }
+
+#firstrun > p { margin-top: 4px; }
+#frNote { margin-bottom: calc(18px + env(safe-area-inset-bottom)); }
+#s_mode { margin-top: 14px; }
+
+/* first run is a card, not a bottom sheet: it has to be readable at a glance */
+#firstrun { margin: auto; border-radius: 18px; border: 1px solid var(--line); max-height: 88vh; }
+#firstrun .sheetHead { border-bottom: 0; }

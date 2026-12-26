@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كيپ سيك — إزاي التطبيق شغال</title>
+<style>
+  :root { --bg:#0f172a; --card:#1b2740; --line:#2a3a5c; --text:#e9effc; --dim:#93a4c6; --accent:#34d399; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:22px 16px 60px; background:var(--bg); color:var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+         line-height: 1.75; font-size: 16px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; }
+  h2 { font-size: 1.1rem; margin: 34px 0 10px; color: var(--accent); }
+  p { margin: 0 0 12px; }
+  .dim { color: var(--dim); font-size: .9rem; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:0 0 10px; }
+  .card b { display:block; font-size:1rem; margin-bottom:2px; }
+  code { background:#0b1222; border:1px solid var(--line); border-radius:6px; padding:1px 6px;
+         font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; direction:ltr; display:inline-block; }
+  a { color: var(--accent); }
+  table { width:100%; border-collapse: collapse; margin: 6px 0 4px; font-size:.92rem; }
+  th, td { text-align: right; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight:600; font-size:.82rem; }
+  td:first-child { width: 30%; color: var(--dim); }
+  .win { color:#7ce7bd; font-weight:600; }
+  .lose { color:#f7b0b0; }
+  .note { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; margin: 14px 0; color:#cfd9ee; }
+  ul { padding-inline-start: 20px; margin: 0 0 12px; }
+  li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>كيپ سيك — إزاي التطبيق شغال</h1>
+  <p class="dim">الصفحة دي مكتوبة عشان تراجع بنفسك، مش تاخد كلامي. كل ملف مفتوح في المستودع واللينك جنبه.</p>
+
+  <h2>١. الملفات، وكل واحد بيعمل إيه</h2>
+
+  <div class="card">
+    <b><code>index.html</code></b>
+    الشكل. الشاشة الرئيسية، نافذة حفظ اللينك، شاشة الإعدادات. أي كلمة بتشوفها على الشاشة موجودة هنا.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/index.html">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>app.js</code></b>
+    العقل. بيقرأ اللينك، يقترح فولدر وتصنيف، يحفظ، يبحث، ويعرض. في أول الملف قاموس فيه كل الكلام العربي والإنجليزي،
+    وبعده دوال التخزين: نسخة على التلفون، ونسخة في الشيت.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/app.js">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>styles.css</code></b>
+    الألوان والخطوط والمسافات، ومنها إن الصفحة تنقلب من اليمين للشمال في العربي. مفيش صور، كله كود.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/styles.css">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>sw.js</code> و <code>manifest.webmanifest</code></b>
+    الأول بيخلي التطبيق يفتح بسرعة ومن غير نت بعد أول مرة. التاني بيعرّف الموبايل إن ده تطبيق يتثبت على الشاشة،
+    وبيخلي اسمه يظهر في قائمة "مشاركة".
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/sw.js">sw.js</a> ·
+    <a href="https://github.com/6M0men/Keepsake/blob/main/manifest.webmanifest">manifest</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>Code.gs</code></b>
+    الباك إند. بيقرأ ويكتب في الشيت بتاعك، وبيجيب عنوان وصورة أي لينك بتحفظه. مش بيشتغل غير بالمفتاح بتاعك.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/Code.gs">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>android/</code></b>
+    الأبلكيشن نفسه. ملف واحد صغير بيعمل حاجة واحدة: يخلي "مشاركة" من أي تطبيق تفتح كيپ سيك، وبعد كده يفتح نفس الويب أب.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/android/java/com/keepsake/app/MainActivity.java">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>.github/workflows/android.yml</code></b>
+    اللي بيبني ملف التثبيت (APK) تلقائي كل مرة، وينشره في مكان ثابت تنزّله منه.
+    <div class="dim"><a href="https://github.com/6M0men/Keepsake/blob/main/.github/workflows/android.yml">افتح الملف</a></div>
+  </div>
+
+  <div class="card">
+    <b><code>legacy/</code></b>
+    النسخة القديمة من التطبيق، سايبها عشان تقدر تفتحها مرة وتصدّر منها اللينكات اللي كانت محفوظة على تلفونك.
+    <div class="dim"><a href="https://6m0men.github.io/Keepsake/legacy/">افتح النسخة القديمة</a></div>
+  </div>
+
+  <h2>٢. الطريق اللي بيمشيه اللينك</h2>
+  <p>بتشارك لينك من أي تطبيق ← كيپ سيك بيفتح ← بيقرأ عنوان الصفحة وصورتها ← بيقترح فولدر وتصنيف ← بتضغط حفظ ←
+  السطر بيتكتب في الشيت بتاعك (أو على التلفون، لو اخترت الوضع التاني).</p>
+
+  <h2>٣. غلاف ويب ولا تطبيق أصلي؟</h2>
+  <p class="dim">ده اللي بنيناه (غلاف ويب) مقابل تطبيق أندرويد أصلي مكتوب بـ Kotlin. الحقيقة في كل سطر.</p>
+
+  <table>
+    <tr><th>الحاجة</th><th>اللي بنيناه</th><th>أصلي</th></tr>
+    <tr>
+      <td>الحجم</td>
+      <td class="win">صغير جدًا، ملف واحد</td>
+      <td>أكبر من كذا مرة</td>
+    </tr>
+    <tr>
+      <td>التحديث</td>
+      <td class="win">تلاقيه محدّث لوحده، من غير ما حد ينزّل حاجة تاني</td>
+      <td>كل تعديل = نسخة جديدة لازم كل واحد ينزّلها</td>
+    </tr>
+    <tr>
+      <td>من غير نت</td>
+      <td class="lose">بيفتح من الكاش بعد أول مرة، لكن أول فتحة محتاجة نت</td>
+      <td class="win">شغال من أول لحظة، حتى من غير نت خالص</td>
+    </tr>
+    <tr>
+      <td>السرعة والإحساس</td>
+      <td class="lose">متصفح جوه التطبيق، تقيل شوية على تلفون ضعيف</td>
+      <td class="win">أسرع وأنعم، وكأنه جزء من النظام</td>
+    </tr>
+    <tr>
+      <td>مشاركة من التطبيقات</td>
+      <td class="win">شغالة، بنفس الطريقة</td>
+      <td class="win">شغالة</td>
+    </tr>
+    <tr>
+      <td>تسجيل بجوجل</td>
+      <td class="lose">محتاج نافذة متصفح وسيطة، وتظهر شاشة "جوجل مش متأكد من التطبيق" لحد ما يتوثّق</td>
+      <td class="lose">نفس الشاشة، لأنها من جوجل مش من التطبيق</td>
+    </tr>
+    <tr>
+      <td>الشيت اللي أنا أقدر أقراه وأعدله</td>
+      <td class="win">أيوه، نفس الشيت</td>
+      <td class="lose">لأ، إلا لو ضفنا مزامنة معقدة</td>
+    </tr>
+    <tr>
+      <td>البيانات لو حد مسح التطبيق</td>
+      <td class="win">في الشيت، مفيش حاجة بتضيع</td>
+      <td class="lose">بتضيع مع التطبيق</td>
+    </tr>
+    <tr>
+      <td>تكلفة أي تعديل بعد كده</td>
+      <td class="win">ملف واحد يتعدل، والكل يلاقيه</td>
+      <td class="lose">شغل أندرويد كامل، وكل الناس تنزّل من جديد</td>
+    </tr>
+  </table>
+
+  <h2>٤. الخلاصة بصراحة</h2>
+  <p>لو الهدف تطبيق يتثبت ويفتح من غير نت ويلف بسرعة على تلفون ضعيف، الأصلي أحسن فعلاً. ولو الهدف إنك تشارك اللينكات مع الناس
+  وتفضل قادر تعدّل وتصلّح وأنا أقدر أقرا الشيت وأساعدك، الغلاف أحسن، وأي تعديل بيوصل للناس في دقيقة.</p>
+  <div class="note">
+    التطبيق الأصلي مش نسخة أحسن من نفسه: هو شغل تاني من الأول (شاشات، تخزين، صور، مزامنة)، ومش هيعرف يقرا الشيت بتاعك
+    إلا لو ضفناه. يعني هتكسب سرعة ونت، وتخسر الشركة اللي بيني وبينك على الشيت.
+  </div>
+
+  <p class="dim">لو عايز، أقدر أبدأ نسخة أصلية بالتوازي وأسيب الغلاف شغال لحد ما التانية تخلص. القرار قرارك، مش قراري.</p>
+
+</div>
+</body>
+</html>

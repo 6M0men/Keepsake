@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -15,11 +15,14 @@
 <header class="top">
   <div class="toprow">
     <h1>Keepsake</h1>
-    <button id="btnSettings" class="icon" aria-label="Settings">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.6.1-1-.1-1 2-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3.4h-3.8L10.7 5a7.5 7.5 0 0 0-1.7 1l-2.3-.9-1.9 3.3 2 1.5a7.4 7.4 0 0 0 0 2l-2 1.5 1.9 3.3 2.3-.9c.5.4 1.1.8 1.7 1l.5 1.7H15l.5-1.7c.6-.2 1.2-.6 1.7-1l2.3.9 1.9-3.3-2-1.5Z"/></svg>
-    </button>
+    <div class="topbtns">
+      <button id="btnLang" class="icon langbtn" aria-label="Language">EN</button>
+      <button id="btnSettings" class="icon" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.6.1-1-.1-1 2-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3.4h-3.8L10.7 5a7.5 7.5 0 0 0-1.7 1l-2.3-.9-1.9 3.3 2 1.5a7.4 7.4 0 0 0 0 2l-2 1.5 1.9 3.3 2.3-.9c.5.4 1.1.8 1.7 1l.5 1.7H15l.5-1.7c.6-.2 1.2-.6 1.7-1l2.3.9 1.9-3.3-2-1.5Z"/></svg>
+      </button>
+    </div>
   </div>
-  <input id="q" type="search" placeholder="Search your links" autocomplete="off" enterkeyhint="search">
+  <input id="q" type="search" autocomplete="off" enterkeyhint="search" data-tp="search">
   <nav id="chips" class="chips" aria-label="Folders"></nav>
 </header>
 
@@ -27,7 +30,7 @@
 
 <div id="banner" class="banner" hidden></div>
 
-<button id="fab" class="fab" aria-label="Add a link">
+<button id="fab" class="fab" aria-label="Add">
   <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
 </button>
 
@@ -35,47 +38,47 @@
 <dialog id="edit" class="sheet">
   <form id="editForm" novalidate>
     <div class="sheetHead">
-      <h2 id="editTitle">Save a link</h2>
+      <h2 id="editTitle" data-t="saveLink">Save a link</h2>
       <button type="button" class="icon" data-close aria-label="Close">✕</button>
     </div>
 
     <div class="linkRow">
       <input id="f_link" type="url" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false">
-      <button type="button" id="btnFetch" class="ghost">Fetch</button>
+      <button type="button" id="btnFetch" class="ghost" data-t="fetch">Fetch</button>
     </div>
 
     <div class="preview" id="preview" hidden>
       <img id="p_img" alt="">
       <div class="pmeta">
-        <b id="p_title">Reading the page…</b>
+        <b id="p_title" data-t="reading">Reading the page…</b>
         <span id="p_site"></span>
       </div>
     </div>
 
-    <label>Folder</label>
+    <label data-t="folder">Folder</label>
     <div class="pick" id="pickFolder"></div>
-    <input id="f_folder" class="newInput" type="text" list="folders" autocomplete="off" placeholder="New folder" hidden>
+    <input id="f_folder" class="newInput" type="text" list="folders" autocomplete="off" data-tp="newFolder" hidden>
     <datalist id="folders"></datalist>
 
-    <label>Category</label>
+    <label data-t="category">Category</label>
     <div class="pick" id="pickCategory"></div>
-    <input id="f_category" class="newInput" type="text" list="categories" autocomplete="off" placeholder="New category" hidden>
+    <input id="f_category" class="newInput" type="text" list="categories" autocomplete="off" data-tp="newCategory" hidden>
     <datalist id="categories"></datalist>
 
-    <label for="f_why">Why I saved it</label>
-    <textarea id="f_why" rows="2" placeholder="The reason you'll want this later"></textarea>
+    <label for="f_why" data-t="why">Why I saved it</label>
+    <textarea id="f_why" rows="2" data-tp="whyPh"></textarea>
 
-    <label for="f_title">Title</label>
-    <input id="f_title" type="text" autocomplete="off" placeholder="Read from the page">
+    <label for="f_title" data-t="title">Title</label>
+    <input id="f_title" type="text" autocomplete="off" data-tp="titlePh">
 
-    <button type="button" class="linkBtn" id="addNote">+ Add a note</button>
+    <button type="button" class="linkBtn" id="addNote" data-t="addNote">+ Add a note</button>
     <div id="notesWrap" hidden>
-      <label for="f_notes">Notes</label>
+      <label for="f_notes" data-t="notes">Notes</label>
       <textarea id="f_notes" rows="2"></textarea>
     </div>
 
     <p class="err" id="editErr" hidden></p>
-    <button type="submit" class="primary" id="btnSave">Save</button>
+    <button type="submit" class="primary" id="btnSave" data-t="save">Save</button>
   </form>
 </dialog>
 
@@ -95,32 +98,51 @@
     <p class="notes" id="d_notes"></p>
     <p class="dim" id="d_meta"></p>
     <div class="actions">
-      <a id="d_open" class="primary" href="#" target="_blank" rel="noopener">Open link</a>
-      <button type="button" class="ghost" id="d_edit">Edit</button>
-      <button type="button" class="danger" id="d_del">Delete</button>
+      <a id="d_open" class="primary" href="#" target="_blank" rel="noopener" data-t="openLink">Open link</a>
+      <button type="button" class="ghost" id="d_edit" data-t="edit">Edit</button>
+      <button type="button" class="danger" id="d_del" data-t="delete">Delete</button>
     </div>
   </div>
+</dialog>
+
+<!-- first run -->
+<dialog id="firstrun" class="sheet">
+  <div class="sheetHead">
+    <h2 data-t="firstTitle">Where should your links live?</h2>
+    <button type="button" class="icon langbtn" id="btnLang2">EN</button>
+  </div>
+  <p class="dim" data-t="firstSub">You can start saving in ten seconds. Pick one.</p>
+  <button type="button" class="choice" id="chooseLocal">
+    <b data-t="localTitle">On this phone</b>
+    <span data-t="localSub">No account, nothing to set up. Your links stay on this phone.</span>
+  </button>
+  <button type="button" class="choice" id="chooseCloud">
+    <b data-t="cloudTitle">In my own Google Sheet</b>
+    <span data-t="cloudSub">Paste a key once. Your links also show up in a spreadsheet.</span>
+  </button>
+  <p class="dim small" id="frNote"></p>
 </dialog>
 
 <!-- setup / settings -->
 <dialog id="setup" class="sheet">
   <div class="sheetHead">
-    <h2 id="s_title">Connect Keepsake</h2>
+    <h2 id="s_title" data-t="settings">Settings</h2>
     <button type="button" class="icon" data-close aria-label="Close">✕</button>
   </div>
-  <p class="dim" id="s_help">Paste the key from your Apps Script project (Run <code>setup()</code> and copy the line it prints). It is kept on this phone only.</p>
-  <label for="f_key">Key</label>
-  <input id="f_key" type="text" autocomplete="off" spellcheck="false" placeholder="paste the key">
+  <p class="dim" id="s_help" data-t="keyHelp">Paste the key from your Apps Script project.</p>
+  <label for="f_key" data-t="keyLabel">Key</label>
+  <input id="f_key" type="text" autocomplete="off" spellcheck="false" data-tp="keyPh">
   <p class="err" id="s_err" hidden></p>
-  <button type="button" class="primary" id="btnConnect">Connect</button>
+  <button type="button" class="primary" id="btnConnect" data-t="connect">Connect</button>
 
   <div id="s_more" hidden>
     <hr>
+    <p class="dim" id="s_mode"></p>
     <p class="dim" id="s_stats"></p>
     <div class="actions">
-      <button type="button" class="ghost" id="btnExport">Export backup</button>
-      <button type="button" class="ghost" id="btnImport">Import backup</button>
-      <button type="button" class="ghost" id="btnForget">Change key</button>
+      <button type="button" class="ghost" id="btnExport" data-t="export">Export backup</button>
+      <button type="button" class="ghost" id="btnImport" data-t="import">Import backup</button>
+      <button type="button" class="ghost" id="btnLang3" data-t="language">Language</button>
     </div>
     <input type="file" id="fileImport" accept=".json,application/json" hidden>
     <p class="dim small" id="s_endpoint"></p>

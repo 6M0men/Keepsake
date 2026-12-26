@@ -1,23 +1,93 @@
 /* Keepsake — plain JS, no framework.
-   Links live in the "Keepsake" Google Sheet (tab "Links"), folders in tab "Folders",
-   reached through the Apps Script web app. */
+   Two places to keep links:
+     local  -> on this phone only (localStorage)
+     cloud  -> the "Keepsake" Google Sheet, through the Apps Script web app
+   Folders are never hardcoded: they come from the Sheet's Folders tab, or from
+   the phone's own folder list in local mode. */
 (function () {
   'use strict';
 
   var CFG = {
     endpoint: 'https://script.google.com/macros/s/AKfycbyLzp1SdEmFlm2uV_69VgX9dJs5juGuM_i0YQIgMTNb3RWHxpCAELZkZVBQ4ywjuAvLvw/exec',
-    version: 2
+    version: 3
   };
 
-  var LS = { key: 'ks.key', api: 'ks.api', cache: 'ks.cache' };
+  var LS = {
+    key: 'ks.key', api: 'ks.api', cache: 'ks.cache',
+    mode: 'ks.mode', lang: 'ks.lang', local: 'ks.local'
+  };
 
-  /* Category chips. Folders are NOT hardcoded: they come from the Sheet's Folders tab. */
   var CATEGORY_SEED = ['Article', 'Video', 'Docs', 'Code', 'Tool', 'Recipe', 'Playlist', 'Idea'];
+  var DEFAULT_FOLDERS = ['AI', 'تعلّم وكورسات', 'سايبر وسيرفرات', 'شغل', 'ترفيه'];
 
-  var state = {
-    items: [], folders: [], folder: 'all', q: '',
-    offline: false, editing: null, viewing: null, shared: ''
+  var STR = {
+    ar: {
+      search: 'ابحث في روابطك', all: 'الكل',
+      emptyTitle: 'لسه مفيش حاجة محفوظة', emptySub: 'شارك أي صفحة على Keepsake من أي تطبيق، أو اضغط + والصق لينك',
+      nothingHere: 'مفيش حاجة هنا', nothingHereSub: 'جرّب فولدر تاني أو ابحث',
+      saveLink: 'احفظ لينك', editLink: 'تعديل اللينك', fetch: 'اقرأ الصفحة', reading: 'بنقرا الصفحة…',
+      folder: 'الفولدر', category: 'التصنيف', newFolder: 'فولدر جديد', newCategory: 'تصنيف جديد',
+      why: 'ليه حفظته؟', whyPh: 'السبب اللي هتحتاجه بعدين',
+      title: 'العنوان', titlePh: 'بنقراه من الصفحة', addNote: '+ ضيف ملاحظة', notes: 'ملاحظات',
+      save: 'حفظ', saving: 'بنحفظ…', saved: 'اتحفظ', deleted: 'اتمسح',
+      delete: 'امسح', deleteConfirm: 'تمسح اللينك ده من Keepsake؟',
+      openLink: 'افتح اللينك', edit: 'تعديل', untitled: 'بدون عنوان',
+      settings: 'الإعدادات',
+      firstTitle: 'روابطك تتحفظ فين؟', firstSub: 'تقدر تبدأ تحفظ في عشر ثواني. اختار واحدة.',
+      localTitle: 'على التلفون ده', localSub: 'من غير حساب ومن غير أي إعداد. روابطك تفضل على تلفونك.',
+      cloudTitle: 'في Google Sheet بتاعي', cloudSub: 'الصق مفتاح مرة واحدة، وروابطك تظهر كمان في شيت.',
+      keyLabel: 'المفتاح', keyPh: 'الصق المفتاح',
+      keyHelp: 'الصق المفتاح اللي بيطلع من مشروع Apps Script بتاعك. بيتحفظ على التليفون ده بس.',
+      connect: 'اتصال', connected: 'اتوصل',
+      keyRefused: 'المفتاح اترفض. افتح الإعدادات والصقه تاني.',
+      linkFirst: 'الصق لينك الأول.', serverSlow: 'السيرفر اتأخر. جرّب تاني.',
+      badReply: 'السيرفر رد بحاجة غريبة. بص على الإعدادات.',
+      offline: 'مفيش نت — بنعرض اللي محفوظ على التلفون.',
+      export: 'نسخة احتياطية', import: 'استرجاع نسخة', language: 'اللغة',
+      mode: 'التخزين', modeLocal: 'على التلفون ده', modeCloud: 'Google Sheet',
+      stats: '{n} لينك · {f} فولدر',
+      importConfirm: 'نضيف {n} لينك لـ Keepsake؟', importDone: 'اتضافوا', importing: 'بنضيف {n} لينك…',
+      importNone: 'مفيش روابط في الملف ده', importBad: 'الملف ده مقروءش',
+      saveFailed: 'محصلش حفظ. جرّب تاني.', localNote: 'روابطك محفوظة على التلفون ده لوحده.'
+    },
+    en: {
+      search: 'Search your links', all: 'All',
+      emptyTitle: 'Nothing saved yet', emptySub: 'Share a page to Keepsake from any app, or tap + and paste a link',
+      nothingHere: 'Nothing here', nothingHereSub: 'Try another folder or search',
+      saveLink: 'Save a link', editLink: 'Edit link', fetch: 'Fetch', reading: 'Reading the page…',
+      folder: 'Folder', category: 'Category', newFolder: 'New folder', newCategory: 'New category',
+      why: 'Why I saved it', whyPh: "The reason you'll want this later",
+      title: 'Title', titlePh: 'Read from the page', addNote: '+ Add a note', notes: 'Notes',
+      save: 'Save', saving: 'Saving…', saved: 'Saved', deleted: 'Deleted',
+      delete: 'Delete', deleteConfirm: 'Delete this link from Keepsake?',
+      openLink: 'Open link', edit: 'Edit', untitled: 'Untitled',
+      settings: 'Settings',
+      firstTitle: 'Where should your links live?', firstSub: 'You can start saving in ten seconds. Pick one.',
+      localTitle: 'On this phone', localSub: 'No account, nothing to set up. Your links stay on this phone.',
+      cloudTitle: 'In my own Google Sheet', cloudSub: 'Paste a key once, and your links show up in a spreadsheet too.',
+      keyLabel: 'Key', keyPh: 'Paste the key',
+      keyHelp: 'Paste the key from your Apps Script project. It is kept on this phone only.',
+      connect: 'Connect', connected: 'Connected',
+      keyRefused: 'That key was refused. Open Settings and paste it again.',
+      linkFirst: 'Paste a link first.', serverSlow: 'The server took too long. Try again.',
+      badReply: 'The server sent something unexpected. Check Settings.',
+      offline: 'Offline — showing the links saved on this phone.',
+      export: 'Export backup', import: 'Import backup', language: 'Language',
+      mode: 'Storage', modeLocal: 'On this phone', modeCloud: 'Google Sheet',
+      stats: '{n} links · {f} folders',
+      importConfirm: 'Add {n} links to Keepsake?', importDone: 'Imported', importing: 'Importing {n} links…',
+      importNone: 'No links found in that file', importBad: 'That file could not be read',
+      saveFailed: 'That did not save. Try again.', localNote: 'Your links are saved on this phone only.'
+    }
   };
+
+  var lang = 'ar';
+  function t(k) { return (STR[lang] && STR[lang][k]) || STR.en[k] || k; }
+  function fmt(s, vars) {
+    return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
+  }
+
+  var state = { items: [], folders: [], folder: 'all', q: '', offline: false, editing: null, viewing: null, shared: '' };
 
   /* ---------- helpers ---------- */
   function $(s) { return document.querySelector(s); }
@@ -40,27 +110,24 @@
     var h = host(u);
     return h ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(h) + '&sz=128' : '';
   }
-  /* A page's own og:image is often 1200px wide; ask a resizer for a card-sized
-     copy (a few KB instead of hundreds) and fall back to the original. */
   function small(img) {
     if (!img || !/^https?:\/\//i.test(img)) return '';
     return 'https://images.weserv.nl/?url=' + encodeURIComponent(img.replace(/^https?:\/\//, '')) +
       '&w=400&fit=cover&output=webp&q=72';
   }
   function hash(s) {
-    var h = 0;
-    s = String(s);
+    var h = 0; s = String(s);
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     return h;
   }
   function hue(u) { return 190 + (hash(u) % 95); }
   function ratio(u) { return [1.34, 1.0, 1.16, 0.88][hash(u) % 4]; }
   function toast(msg) {
-    var t = $('#toast');
-    t.textContent = msg;
-    t.hidden = false;
-    clearTimeout(t._h);
-    t._h = setTimeout(function () { t.hidden = true; }, 2600);
+    var el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(el._h);
+    el._h = setTimeout(function () { el.hidden = true; }, 2600);
   }
   function banner(msg) {
     var b = $('#banner');
@@ -68,6 +135,42 @@
     b.textContent = msg;
     b.hidden = false;
   }
+
+  /* ---------- language ---------- */
+  function setLang(l, save) {
+    lang = l === 'en' ? 'en' : 'ar';
+    if (save !== false) ls(LS.lang, lang);
+    var html = document.documentElement;
+    html.lang = lang;
+    html.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.title = 'Keepsake';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) {
+      el.textContent = t(el.getAttribute('data-t'));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tp]'), function (el) {
+      el.setAttribute('placeholder', t(el.getAttribute('data-tp')));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.langbtn'), function (b) {
+      b.textContent = lang === 'ar' ? 'EN' : 'ع';
+    });
+    $('#btnSave').textContent = t('save');
+    if (state.items.length || mode()) render();
+  }
+
+  /* ---------- storage mode ---------- */
+  function mode() { return ls(LS.mode) || ''; }
+  function isLocal() { return mode() === 'local'; }
+
+  function localGet() {
+    try {
+      var d = JSON.parse(ls(LS.local) || 'null');
+      if (!d || !Array.isArray(d.items)) d = { items: [], seq: 1, folders: [] };
+      if (!Array.isArray(d.folders) || !d.folders.length) d.folders = DEFAULT_FOLDERS.slice();
+      if (!d.seq) d.seq = d.items.length + 1;
+      return d;
+    } catch (e) { return { items: [], seq: 1, folders: DEFAULT_FOLDERS.slice() }; }
+  }
+  function localPut(d) { ls(LS.local, JSON.stringify(d)); }
 
   /* ---------- backend ---------- */
   function endpoint() {
@@ -77,6 +180,7 @@
   function key() { return ls(LS.key) || ''; }
 
   function api(action, data) {
+    if (isLocal()) return localApi(action, data);
     var body = Object.assign({ k: key(), action: action }, data || {});
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, 25000);
@@ -89,18 +193,89 @@
     }).then(function (r) { return r.text(); }).then(function (txt) {
       clearTimeout(timer);
       var j;
-      try { j = JSON.parse(txt); } catch (e) { throw new Error('The server sent something unexpected. Open Settings and check the key.'); }
+      try { j = JSON.parse(txt); } catch (e) { throw new Error(t('badReply')); }
       if (j && j.error) {
-        throw new Error(j.error === 'unauthorized'
-          ? 'That key was refused. Open Settings and paste it again.'
-          : String(j.error));
+        throw new Error(j.error === 'unauthorized' ? t('keyRefused') : String(j.error));
       }
       return j;
     }).catch(function (err) {
       clearTimeout(timer);
-      if (err && err.name === 'AbortError') throw new Error('The server took too long. Try again.');
+      if (err && err.name === 'AbortError') throw new Error(t('serverSlow'));
       throw err;
     });
+  }
+
+  function localApi(action, data) {
+    return new Promise(function (resolve, reject) {
+      var d = localGet();
+      data = data || {};
+      if (action === 'list') return resolve({ items: d.items, folders: d.folders });
+      if (action === 'add') {
+        var it = Object.assign({}, data.item);
+        it.row = d.seq++;
+        it.date = stamp();
+        d.items.push(it);
+        if (it.folder && d.folders.indexOf(it.folder) < 0) d.folders.push(it.folder);
+        localPut(d);
+        return resolve({ item: it });
+      }
+      if (action === 'addMany') {
+        (data.items || []).forEach(function (x) {
+          var it = Object.assign({}, x);
+          it.row = d.seq++;
+          it.date = stamp();
+          d.items.push(it);
+          if (it.folder && d.folders.indexOf(it.folder) < 0) d.folders.push(it.folder);
+        });
+        localPut(d);
+        return resolve({ added: (data.items || []).length });
+      }
+      if (action === 'update') {
+        for (var i = 0; i < d.items.length; i++) {
+          if (d.items[i].row === data.row) {
+            var next = Object.assign({}, d.items[i], data.item, { row: data.row, date: d.items[i].date });
+            d.items[i] = next;
+            if (next.folder && d.folders.indexOf(next.folder) < 0) d.folders.push(next.folder);
+            localPut(d);
+            return resolve({ item: next });
+          }
+        }
+        return reject(new Error('no such row'));
+      }
+      if (action === 'del') {
+        d.items = d.items.filter(function (x) { return x.row !== data.row; });
+        localPut(d);
+        return resolve({ deleted: true });
+      }
+      if (action === 'meta') return resolve(metaLocal(data.url));
+      reject(new Error('unknown action'));
+    });
+  }
+
+  function stamp() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /* On the phone the wrapper app reads the page for us (no CORS, no server). */
+  function metaLocal(url) {
+    var out = { url: url, site: host(url), title: '', image: '', description: '', fetched: false };
+    try {
+      if (window.KeepsakeNative && window.KeepsakeNative.meta) {
+        var raw = window.KeepsakeNative.meta(url);
+        if (raw) {
+          var m = JSON.parse(raw);
+          if (m) {
+            out.title = m.title || '';
+            out.image = m.image || '';
+            out.description = m.description || '';
+            out.fetched = !!m.fetched;
+          }
+        }
+      }
+    } catch (e) { /* leave it empty */ }
+    return out;
   }
 
   function cacheSave() {
@@ -118,7 +293,6 @@
   }
 
   /* ---------- folders & categories ---------- */
-  /* Order: the Folders tab first (his order), then any folder only present on a link. */
   function folderList() {
     var out = state.folders.slice();
     state.items.forEach(function (it) {
@@ -138,7 +312,7 @@
     return out;
   }
 
-  /* ---------- suggesting a folder and category at capture time ---------- */
+  /* ---------- suggesting a folder and category ---------- */
   var RULES = [
     { f: 'سايبر وسيرفرات', w: ['cybersecurity', 'security', 'cyber', 'hacker', 'hacking', 'hack', 'cve', 'exploit', 'malware', 'phishing', 'vpn', 'firewall', 'linux', 'ubuntu', 'server', 'vps', 'docker', 'kubernetes', 'nginx', 'ssh', 'terminal', 'bash', 'network', 'networking', 'dns', 'hosting', 'github', 'gitlab', 'pentest', 'kali', 'wireshark', 'blue team', 'red team', 'أمن', 'اختراق', 'سيرفر', 'ثغرة', 'شبكات'] },
     { f: 'AI', w: ['artificial intelligence', 'chatgpt', 'openai', 'claude', 'gemini', 'llm', 'gpt', 'prompt', 'midjourney', 'stable diffusion', 'huggingface', 'hugging face', 'machine learning', 'deep learning', 'neural', 'copilot', 'ai', 'ذكاء اصطناعي', 'شات جي بي تي'] },
@@ -147,8 +321,6 @@
     { f: 'ترفيه', w: ['anime', 'movie', 'film', 'series', 'netflix', 'music', 'song', 'album', 'playlist', 'game', 'gaming', 'meme', 'funny', 'clip', 'trailer', 'pubg', 'clash royale', 'clash of clans', 'spotify', 'soundcloud', 'فيلم', 'انمي', 'لعبة', 'اغنية', 'مسلسل'] }
   ];
 
-  /* Short words ("ai", "cv", "gpt") must stand alone; longer ones may sit inside
-     a compound ("cybersecurity" contains "cyber"). Longer matches weigh more. */
   function wordHit(hay, w) {
     if (!/^[\x00-\x7F]+$/.test(w)) return hay.indexOf(w) >= 0;
     if (w.length <= 4) {
@@ -180,7 +352,8 @@
 
   /* ---------- list ---------- */
   function load() {
-    if (!key()) { openSetup(true); return Promise.resolve(); }
+    if (!mode()) { openFirstRun(); return Promise.resolve(); }
+    if (!isLocal() && !key()) { openSetup(true); return Promise.resolve(); }
     return api('list').then(function (j) {
       state.items = j.items || [];
       state.folders = j.folders || [];
@@ -189,16 +362,10 @@
       render();
     }).catch(function (err) {
       var cached = cacheLoad();
-      if (cached) {
-        state.items = cached;
-        state.offline = true;
-        render();
-        banner('Offline — showing the links saved on this phone. ' + err.message);
-      } else {
-        state.offline = true;
-        render();
-        banner(err.message);
-      }
+      state.items = cached || [];
+      state.offline = true;
+      render();
+      banner((cached ? t('offline') + ' ' : '') + err.message);
     });
   }
 
@@ -218,12 +385,11 @@
     var list = $('#list');
 
     if (!state.items.length) {
-      list.innerHTML = '<div class="empty"><p>Nothing saved yet.</p>' +
-        '<p class="dim">Share a page to Keepsake from any app, or tap + and paste a link.</p></div>';
+      list.innerHTML = '<div class="empty"><p>' + esc(t('emptyTitle')) + '</p><p class="dim">' + esc(t('emptySub')) + '</p></div>';
       return;
     }
     if (!items.length) {
-      list.innerHTML = '<div class="empty"><p>Nothing here.</p><p class="dim">Try another folder or search.</p></div>';
+      list.innerHTML = '<div class="empty"><p>' + esc(t('nothingHere')) + '</p><p class="dim">' + esc(t('nothingHereSub')) + '</p></div>';
       return;
     }
 
@@ -258,14 +424,15 @@
       '<span class="cover" style="aspect-ratio:1/' + ratio(it.link) + '">' + cover +
         (f ? '<em class="pill">' + esc(f) + '</em>' : '') +
       '</span>' +
-      '<span class="ctitle">' + esc(it.title || host(it.link) || 'Untitled') + '</span>' +
+      '<span class="ctitle">' + esc(it.title || host(it.link) || t('untitled')) + '</span>' +
       '<span class="chost">' + esc(host(it.link)) + '</span>' +
     '</button>';
   }
 
   function renderChips() {
     var fs = folderList();
-    var html = '<button class="chip' + (state.folder === 'all' ? ' on' : '') + '" data-folder="all">All <i>' + state.items.length + '</i></button>';
+    var html = '<button class="chip' + (state.folder === 'all' ? ' on' : '') + '" data-folder="all">' +
+      esc(t('all')) + ' <i>' + state.items.length + '</i></button>';
     html += fs.map(function (f) {
       var n = state.items.filter(function (it) { return (it.folder || '') === f; }).length;
       return '<button class="chip' + (state.folder === f ? ' on' : '') + '" data-folder="' + esc(f) + '">' + esc(f) + ' <i>' + n + '</i></button>';
@@ -276,7 +443,7 @@
   /* ---------- add / edit ---------- */
   function openEdit(item) {
     state.editing = item || null;
-    $('#editTitle').textContent = item ? 'Edit link' : 'Save a link';
+    $('#editTitle').textContent = item ? t('editLink') : t('saveLink');
     $('#f_link').value = item ? item.link : '';
     $('#f_title').value = item ? item.title : '';
     $('#f_folder').value = item ? item.folder : (state.folder !== 'all' ? state.folder : '');
@@ -300,11 +467,12 @@
     } else {
       $('#preview').hidden = true;
       $('#p_img').removeAttribute('src');
+      $('#p_title').textContent = t('reading');
     }
 
     fillSuggestions();
     renderPicks();
-    $('#edit').showModal();
+    if (!$('#edit').open) $('#edit').showModal();
   }
 
   function fillSuggestions() {
@@ -315,11 +483,11 @@
   function renderPicks() {
     $('#pickFolder').innerHTML = folderList().map(function (f) {
       return '<button type="button" class="pchip" data-pick="folder" data-val="' + esc(f) + '">' + esc(f) + '</button>';
-    }).join('') + '<button type="button" class="pchip new" data-new="folder">+ New</button>';
+    }).join('') + '<button type="button" class="pchip new" data-new="folder">+ ' + esc(t('newFolder')) + '</button>';
 
     $('#pickCategory').innerHTML = categoryList().map(function (c) {
       return '<button type="button" class="pchip" data-pick="category" data-val="' + esc(c) + '">' + esc(c) + '</button>';
-    }).join('') + '<button type="button" class="pchip new" data-new="category">+ New</button>';
+    }).join('') + '<button type="button" class="pchip new" data-new="category">+ ' + esc(t('newCategory')) + '</button>';
 
     markPicks();
   }
@@ -362,14 +530,13 @@
 
   function fetchMeta() {
     var url = normalizeUrl($('#f_link').value);
-    if (!url) { $('#editErr').hidden = false; $('#editErr').textContent = 'Paste a link first.'; return; }
+    if (!url) { $('#editErr').hidden = false; $('#editErr').textContent = t('linkFirst'); return; }
     $('#f_link').value = url;
     $('#preview').hidden = false;
     setPreview('', url);
-    $('#p_title').textContent = 'Reading the page…';
+    $('#p_title').textContent = t('reading');
     $('#p_site').textContent = host(url);
 
-    /* Suggest from the URL straight away, then refine once the page is read. */
     applySuggestion(url + ' ' + host(url), host(url));
 
     var btn = $('#btnFetch');
@@ -394,7 +561,7 @@
     var link = normalizeUrl($('#f_link').value);
     if (!link) {
       $('#editErr').hidden = false;
-      $('#editErr').textContent = 'Paste a link first.';
+      $('#editErr').textContent = t('linkFirst');
       $('#f_link').focus();
       return;
     }
@@ -409,7 +576,7 @@
     };
     var btn = $('#btnSave');
     btn.disabled = true;
-    btn.textContent = 'Saving…';
+    btn.textContent = t('saving');
 
     var p = state.editing
       ? api('update', { row: state.editing.row, item: item })
@@ -427,14 +594,14 @@
       cacheSave();
       $('#edit').close();
       render();
-      toast(state.editing ? 'Saved' : 'Saved to Keepsake');
+      toast(state.editing ? t('saved') : t('saved'));
       state.editing = null;
     }).catch(function (err) {
       $('#editErr').hidden = false;
-      $('#editErr').textContent = err.message;
+      $('#editErr').textContent = err.message || t('saveFailed');
     }).then(function () {
       btn.disabled = false;
-      btn.textContent = 'Save';
+      btn.textContent = t('save');
     });
   }
 
@@ -474,32 +641,58 @@
   function del() {
     var it = state.viewing;
     if (!it) return;
-    if (!confirm('Delete this link from Keepsake?')) return;
+    if (!confirm(t('deleteConfirm'))) return;
     api('del', { row: it.row }).then(function () {
       state.items = state.items.filter(function (x) { return x.row !== it.row; });
       cacheSave();
       $('#detail').close();
       render();
-      toast('Deleted');
+      toast(t('deleted'));
     }).catch(function (err) { toast(err.message); });
   }
 
-  /* ---------- setup / settings ---------- */
+  /* ---------- first run / settings ---------- */
+  function openFirstRun() {
+    $('#frNote').textContent = '';
+    $('#firstrun').showModal();
+  }
+
+  function pickLocal() {
+    ls(LS.mode, 'local');
+    var d = localGet();
+    if (!d.folders.length) d.folders = DEFAULT_FOLDERS.slice();
+    localPut(d);
+    state.folders = d.folders;
+    $('#firstrun').close();
+    load().then(function () {
+      if (state.shared) openShared(state.shared);
+    });
+  }
+
+  function pickCloud() {
+    ls(LS.mode, 'cloud');
+    $('#firstrun').close();
+    openSetup(true);
+  }
+
   function openSetup(firstRun) {
-    $('#s_title').textContent = firstRun ? 'Connect Keepsake' : 'Settings';
+    $('#s_title').textContent = firstRun ? t('connect') : t('settings');
     $('#s_help').hidden = !firstRun;
     $('#f_key').value = '';
     $('#s_err').hidden = true;
-    $('#s_more').hidden = !key();
-    $('#s_stats').textContent = state.items.length + ' links · ' + folderList().length + ' folders';
-    $('#s_endpoint').textContent = 'Server: ' + endpoint();
+    $('#s_more').hidden = !(firstRun ? false : key());
+    $('#btnConnect').hidden = !(firstRun || !key());
+    $('#s_mode').textContent = t('mode') + ': ' + (isLocal() ? t('modeLocal') : t('modeCloud'));
+    $('#s_stats').textContent = fmt(t('stats'), { n: state.items.length, f: folderList().length });
+    $('#s_endpoint').textContent = isLocal() ? t('localNote') : 'Server: ' + endpoint();
     $('#setup').showModal();
   }
 
   function connect() {
     var v = $('#f_key').value.trim();
-    if (!v) { $('#s_err').hidden = false; $('#s_err').textContent = 'Paste the key first.'; return; }
+    if (!v) { $('#s_err').hidden = false; $('#s_err').textContent = t('linkFirst'); return; }
     ls(LS.key, v);
+    ls(LS.mode, 'cloud');
     var btn = $('#btnConnect');
     btn.disabled = true;
     api('list').then(function (j) {
@@ -509,7 +702,7 @@
       cacheSave();
       $('#setup').close();
       render();
-      toast('Connected');
+      toast(t('connected'));
       banner('');
     }).catch(function (err) {
       ls(LS.key, null);
@@ -519,7 +712,7 @@
   }
 
   function exportBackup() {
-    var data = { app: 'keepsake', version: CFG.version, exportedAt: new Date().toISOString(), items: state.items };
+    var data = { app: 'keepsake', version: CFG.version, exportedAt: new Date().toISOString(), mode: mode(), items: state.items };
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -532,16 +725,16 @@
     var reader = new FileReader();
     reader.onload = function () {
       var items;
-      try { items = normalizeImport(JSON.parse(reader.result)); } catch (e) { toast('That file could not be read'); return; }
-      if (!items.length) { toast('No links found in that file'); return; }
-      if (!confirm('Add ' + items.length + ' links to Keepsake?')) return;
-      toast('Importing ' + items.length + ' links…');
+      try { items = normalizeImport(JSON.parse(reader.result)); } catch (e) { toast(t('importBad')); return; }
+      if (!items.length) { toast(t('importNone')); return; }
+      if (!confirm(fmt(t('importConfirm'), { n: items.length }))) return;
+      toast(fmt(t('importing'), { n: items.length }));
       var chunks = [];
       for (var i = 0; i < items.length; i += 100) chunks.push(items.slice(i, i + 100));
       chunks.reduce(function (p, chunk) {
         return p.then(function () { return api('addMany', { items: chunk }); });
       }, Promise.resolve()).then(function () {
-        toast('Imported');
+        toast(t('importDone'));
         $('#setup').close();
         return load();
       }).catch(function (err) { toast(err.message); });
@@ -549,7 +742,6 @@
     reader.readAsText(file);
   }
 
-  /* This app's backup, the old Keepsake v3/v4 export, or a bare array. */
   function normalizeImport(data) {
     if (Array.isArray(data)) return data.filter(function (x) { return x && x.link; });
     if (data && Array.isArray(data.items)) {
@@ -563,13 +755,10 @@
       return data.records.filter(function (r) { return r && r.type === 'item'; }).map(function (r) {
         var d = r.data || {};
         return {
-          link: d.url || '',
-          title: r.title || '',
+          link: d.url || '', title: r.title || '',
           folder: d.folder ? (folders[d.folder] || '') : '',
           category: (d.tags || []).join(', '),
-          why: d.does || '',
-          notes: d.note || '',
-          image: ''
+          why: d.does || '', notes: d.note || '', image: ''
         };
       }).filter(function (x) { return x.link; });
     }
@@ -590,12 +779,46 @@
     var k = p.get('k');
     if (!k) return;
     ls(LS.key, k);
+    ls(LS.mode, 'cloud');
     p.delete('k');
     var qs = p.toString();
     history.replaceState({}, '', location.pathname + (qs ? '?' + qs : ''));
   }
 
+  function openShared(url, title) {
+    if (!mode()) return;
+    openEdit(null);
+    $('#f_link').value = url;
+    $('#p_site').textContent = host(url);
+    if (title) { $('#f_title').value = title; }
+    fetchMeta();
+    setTimeout(function () { $('#f_why').focus(); }, 400);
+  }
+
+  /* called by the Android wrapper when a link is shared into the app */
+  window.ksShare = function (url, title) {
+    state.shared = url;
+    if (!mode()) { openFirstRun(); return; }
+    openShared(url, title || '');
+  };
+
   /* ---------- wiring ---------- */
+  function onPick(e) {
+    var b = e.target.closest('.pchip');
+    if (!b) return;
+    if (b.hasAttribute('data-new')) {
+      var which = b.getAttribute('data-new');
+      var input = which === 'folder' ? $('#f_folder') : $('#f_category');
+      input.hidden = false;
+      input.focus();
+      return;
+    }
+    var field = b.getAttribute('data-pick') === 'folder' ? $('#f_folder') : $('#f_category');
+    var val = b.getAttribute('data-val');
+    field.value = field.value.trim() === val ? '' : val;
+    markPicks();
+  }
+
   function bind() {
     $('#q').addEventListener('input', function (e) { state.q = e.target.value; render(); });
 
@@ -612,7 +835,10 @@
       if (c) openDetail(Number(c.getAttribute('data-row')));
     });
 
-    $('#fab').addEventListener('click', function () { openEdit(null); });
+    $('#fab').addEventListener('click', function () {
+      if (!mode()) { openFirstRun(); return; }
+      openEdit(null);
+    });
     $('#editForm').addEventListener('submit', save);
     $('#btnFetch').addEventListener('click', fetchMeta);
 
@@ -646,37 +872,28 @@
     });
     $('#d_del').addEventListener('click', del);
 
-    $('#btnSettings').addEventListener('click', function () { openSetup(!key()); });
+    $('#chooseLocal').addEventListener('click', pickLocal);
+    $('#chooseCloud').addEventListener('click', pickCloud);
+    $('#btnSettings').addEventListener('click', function () { openSetup(false); });
     $('#btnConnect').addEventListener('click', connect);
     $('#btnExport').addEventListener('click', exportBackup);
     $('#btnImport').addEventListener('click', function () { $('#fileImport').click(); });
     $('#fileImport').addEventListener('change', function (e) {
       if (e.target.files && e.target.files[0]) importBackup(e.target.files[0]);
     });
-    $('#btnForget').addEventListener('click', function () {
-      ls(LS.key, null);
-      $('#setup').close();
-      openSetup(true);
+
+    Array.prototype.forEach.call(document.querySelectorAll('#btnLang, #btnLang2, #btnLang3'), function (b) {
+      b.addEventListener('click', function () {
+        setLang(lang === 'ar' ? 'en' : 'ar');
+        if ($('#firstrun').open) { /* keep it open */ }
+        render();
+      });
     });
   }
 
-  function onPick(e) {
-    var b = e.target.closest('.pchip');
-    if (!b) return;
-    if (b.hasAttribute('data-new')) {
-      var which = b.getAttribute('data-new');
-      var input = which === 'folder' ? $('#f_folder') : $('#f_category');
-      input.hidden = false;
-      input.focus();
-      return;
-    }
-    var field = b.getAttribute('data-pick') === 'folder' ? $('#f_folder') : $('#f_category');
-    var val = b.getAttribute('data-val');
-    field.value = field.value.trim() === val ? '' : val;   // tap again to clear
-    markPicks();
-  }
-
   function boot() {
+    lang = ls(LS.lang) === 'en' ? 'en' : 'ar';
+    setLang(lang, false);
     bind();
     takeKeyFromUrl();
     var shared = sharedLink();
@@ -684,15 +901,9 @@
       history.replaceState({}, '', location.pathname);
       state.shared = shared;
     }
-    if (!key()) { openSetup(true); return; }
+    if (!mode()) { openFirstRun(); return; }
     load().then(function () {
-      if (state.shared) {
-        openEdit(null);
-        $('#f_link').value = state.shared;
-        $('#p_site').textContent = host(state.shared);
-        fetchMeta();
-        setTimeout(function () { $('#f_why').focus(); }, 400);
-      }
+      if (state.shared) openShared(state.shared, '');
     });
   }
 
