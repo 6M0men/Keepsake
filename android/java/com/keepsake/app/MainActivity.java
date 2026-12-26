@@ -1,0 +1,237 @@
+package com.keepsake.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class MainActivity extends Activity {
+
+    /** The web app. One copy of the code, every install stays current. */
+    private static final String HOME = "https://6m0men.github.io/Keepsake/index.html";
+    private static final String BG = "#0f172a";
+
+    private WebView web;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor(BG));
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        web.setBackgroundColor(Color.parseColor(BG));
+        web.addJavascriptInterface(new Bridge(), "KeepsakeNative");
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String host = u.getHost() == null ? "" : u.getHost();
+                if (host.endsWith("github.io") || host.endsWith("script.google.com")
+                        || host.endsWith("googleusercontent.com")) {
+                    return false;               // the app itself, and its data endpoint
+                }
+                startActivity(new Intent(Intent.ACTION_VIEW, u));   // saved links open in the browser
+                return true;
+            }
+        });
+
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        handleIntent(getIntent(), false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent, true);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /* ---------- sharing a link into the app ---------- */
+
+    private void handleIntent(Intent intent, boolean running) {
+        String url = null;
+        String title = "";
+        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            url = firstUrl(text);
+            if (url == null) url = firstUrl(subject);
+            if (subject != null && !subject.isEmpty()) title = subject;
+        }
+
+        if (!running) {
+            if (url == null) {
+                web.loadUrl(HOME);
+            } else {
+                web.loadUrl(HOME + "?url=" + Uri.encode(url) + "&title=" + Uri.encode(title));
+            }
+            return;
+        }
+
+        if (url != null) {
+            final String js = "window.ksShare && window.ksShare(" + jsStr(url) + "," + jsStr(title) + ")";
+            web.post(new Runnable() {
+                public void run() { web.evaluateJavascript(js, null); }
+            });
+        }
+    }
+
+    private static String firstUrl(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("https?://[^\\s\"'<>]+").matcher(text);
+        return m.find() ? m.group() : null;
+    }
+
+    /* ---------- reading a page, for people who keep links on the phone ---------- */
+
+    public class Bridge {
+        @JavascriptInterface
+        public String meta(String url) {
+            String title = "";
+            String image = "";
+            String description = "";
+            boolean fetched = false;
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(12000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+                if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 400) {
+                    String html = read(conn.getInputStream());
+                    fetched = true;
+                    title = metaOf(html, "og:title");
+                    if (title.isEmpty()) title = tagOf(html, "title");
+                    image = metaOf(html, "og:image:secure_url");
+                    if (image.isEmpty()) image = metaOf(html, "og:image");
+                    if (image.isEmpty()) image = metaOf(html, "twitter:image");
+                    description = metaOf(html, "og:description");
+                    if (image.startsWith("//")) image = "https:" + image;
+                    else if (image.startsWith("/")) image = originOf(url) + image;
+                }
+            } catch (Exception ignored) {
+                // no preview then; the app falls back to the site icon
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            return "{\"title\":" + jsStr(clean(title)) + ",\"image\":" + jsStr(image)
+                    + ",\"description\":" + jsStr(clean(description)) + ",\"fetched\":" + fetched + "}";
+        }
+    }
+
+    private static String read(InputStream in) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+        char[] buf = new char[8192];
+        int n;
+        while ((n = r.read(buf)) > 0 && sb.length() < 400000) sb.append(buf, 0, n);
+        r.close();
+        return sb.toString();
+    }
+
+    private static String metaOf(String html, String key) {
+        Matcher m = Pattern.compile("<meta\\s+([^>]+?)/?>", Pattern.CASE_INSENSITIVE).matcher(html);
+        while (m.find()) {
+            String attrs = m.group(1);
+            String name = attr(attrs, "property");
+            if (name.isEmpty()) name = attr(attrs, "name");
+            if (!name.equalsIgnoreCase(key)) continue;
+            String content = attr(attrs, "content");
+            if (!content.isEmpty()) return content;
+        }
+        return "";
+    }
+
+    private static String attr(String attrs, String name) {
+        Matcher m = Pattern.compile(name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))",
+                Pattern.CASE_INSENSITIVE).matcher(attrs);
+        if (!m.find()) return "";
+        if (m.group(2) != null) return m.group(2);
+        if (m.group(3) != null) return m.group(3);
+        return m.group(4) == null ? "" : m.group(4);
+    }
+
+    private static String tagOf(String html, String tag) {
+        Matcher m = Pattern.compile("<" + tag + "[^>]*>(.*?)</" + tag + ">",
+                Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(html);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static String originOf(String url) {
+        try {
+            URL u = new URL(url);
+            return u.getProtocol() + "://" + u.getHost();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String clean(String s) {
+        return s.replaceAll("<[^>]*>", " ")
+                .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    private static String jsStr(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default:
+                    if (c < 0x20) b.append(String.format("\\u%04x", (int) c));
+                    else b.append(c);
+            }
+        }
+        return b.append("\"").toString();
+    }
+}
