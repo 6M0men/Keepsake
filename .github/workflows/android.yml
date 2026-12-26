@@ -49,9 +49,9 @@ jobs:
           {
             echo "## Keepsake APK"
             echo ""
-            echo "**عربي** — نزّل الملف ده على تلفون أندرويد، واضغط عليه، ووافق على \\"تثبيت من مصدر غير معروف\\" لو ظهرت الرسالة. بعد كده افتح التطبيق واختار: على التلفون ده، أو في Google Sheet بتاعك."
+            echo "**عربي** — نزّل الملف ده على تلفون أندرويد، واضغط عليه، ووافق على «تثبيت من مصدر غير معروف» لو ظهرت الرسالة. بعد كده افتح التطبيق واختار: على التلفون ده، أو في Google Sheet بتاعك."
             echo ""
-            echo "**English** — Download the APK on an Android phone, tap it, and allow \\"install from unknown sources\\" if Android asks. Open the app and pick: keep links on this phone, or use your own Google Sheet."
+            echo "**English** — Download the APK on an Android phone, tap it, and allow 'install from unknown sources' if Android asks. Open the app and pick: keep links on this phone, or use your own Google Sheet."
             echo ""
             echo "Then share any page to Keepsake from the Share menu. The app is a wrapper around the web app, so it updates itself."
             echo ""
