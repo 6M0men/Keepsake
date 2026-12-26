@@ -465,3 +465,7 @@ dialog.sheet > .choice:active { border-color: var(--accent); }
 /* first run is a card, not a bottom sheet: it has to be readable at a glance */
 #firstrun { margin: auto; border-radius: 18px; border: 1px solid var(--line); max-height: 88vh; }
 #firstrun .sheetHead { border-bottom: 0; }
+
+/* the refresh button turns while it is reading the store */
+.icon.spin svg { animation: ksspin .9s linear infinite; }
+@keyframes ksspin { to { transform: rotate(360deg); } }

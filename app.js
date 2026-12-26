@@ -48,7 +48,8 @@
       stats: '{n} لينك · {f} فولدر',
       importConfirm: 'نضيف {n} لينك لـ Keepsake؟', importDone: 'اتضافوا', importing: 'بنضيف {n} لينك…',
       importNone: 'مفيش روابط في الملف ده', importBad: 'الملف ده مقروءش',
-      saveFailed: 'محصلش حفظ. جرّب تاني.', localNote: 'روابطك محفوظة على التلفون ده لوحده.'
+      saveFailed: 'محصلش حفظ. جرّب تاني.', localNote: 'روابطك محفوظة على التلفون ده لوحده.',
+      updated: 'اتحدّث', refresh: 'تحديث'
     },
     en: {
       search: 'Search your links', all: 'All',
@@ -77,7 +78,8 @@
       stats: '{n} links · {f} folders',
       importConfirm: 'Add {n} links to Keepsake?', importDone: 'Imported', importing: 'Importing {n} links…',
       importNone: 'No links found in that file', importBad: 'That file could not be read',
-      saveFailed: 'That did not save. Try again.', localNote: 'Your links are saved on this phone only.'
+      saveFailed: 'That did not save. Try again.', localNote: 'Your links are saved on this phone only.',
+      updated: 'Updated', refresh: 'Refresh'
     }
   };
 
@@ -88,6 +90,14 @@
   }
 
   var state = { items: [], folders: [], folder: 'all', q: '', offline: false, editing: null, viewing: null, shared: '' };
+  var syncing = false;
+  var lastSyncAt = 0;
+
+  function signature() {
+    return state.items.map(function (i) {
+      return [i.row, i.title || '', i.folder || '', i.category || '', i.image ? 1 : 0, i.why || '', i.notes || ''].join(':');
+    }).join('|') + '#' + state.folders.join('|');
+  }
 
   /* ---------- helpers ---------- */
   function $(s) { return document.querySelector(s); }
@@ -369,6 +379,44 @@
     });
   }
 
+  /* Re-read the store and update the list in place.
+     Nothing on screen moves unless something actually changed. */
+  function refresh(manual) {
+    if (!mode()) return Promise.resolve();
+    if (!isLocal() && !key()) return Promise.resolve();
+    if (syncing) return Promise.resolve();
+    if (!manual && Date.now() - lastSyncAt < 8000) return Promise.resolve();
+
+    syncing = true;
+    var btn = $('#btnRefresh');
+    if (btn) btn.classList.add('spin');
+    var before = signature();
+    var y = window.scrollY;
+
+    return api('list').then(function (j) {
+      lastSyncAt = Date.now();
+      syncing = false;
+      if (btn) btn.classList.remove('spin');
+      var next = j.items || [];
+      state.folders = j.folders || state.folders;
+      state.items = next;
+      state.offline = false;
+      cacheSave();
+      banner('');
+      if (signature() === before) {
+        if (manual) toast(t('updated'));
+        return;
+      }
+      render();
+      window.scrollTo(0, y);
+      if (manual) toast(t('updated'));
+    }).catch(function (err) {
+      syncing = false;
+      if (btn) btn.classList.remove('spin');
+      if (!state.items.length) banner(err.message);
+    });
+  }
+
   function filtered() {
     var q = state.q.trim().toLowerCase();
     return state.items.filter(function (it) {
@@ -380,6 +428,7 @@
   }
 
   function render() {
+    var y = window.scrollY;
     renderChips();
     var items = filtered();
     var list = $('#list');
@@ -411,6 +460,7 @@
         }
       });
     });
+    if (y) window.scrollTo(0, y);
   }
 
   function card(it) {
@@ -874,6 +924,11 @@
 
     $('#chooseLocal').addEventListener('click', pickLocal);
     $('#chooseCloud').addEventListener('click', pickCloud);
+    $('#btnRefresh').addEventListener('click', function () { refresh(true); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refresh(false);
+    });
+    window.addEventListener('focus', function () { refresh(false); });
     $('#btnSettings').addEventListener('click', function () { openSetup(false); });
     $('#btnConnect').addEventListener('click', connect);
     $('#btnExport').addEventListener('click', exportBackup);
