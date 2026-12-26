@@ -1,0 +1,62 @@
+/*
+ * Keepsake — the Android wrapper.
+ *
+ * The app itself is the web app at https://6m0men.github.io/Keepsake/ , loaded in a
+ * WebView so there is one copy of the code and every install stays up to date.
+ * This file only does what a web page cannot:
+ *   - registers for ACTION_SEND so "Share" from any app opens Keepsake,
+ *   - hands the shared link to the page (window.ksShare),
+ *   - reads a page's title and preview image for people who keep links on the phone
+ *     (window.KeepsakeNative.meta, because a web page cannot read other sites).
+ *
+ * Kept deliberately small: one activity, no libraries, no framework.
+ */
+
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+android {
+    namespace 'com.keepsake.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.keepsake.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['java']
+            res.srcDirs = ['res']
+        }
+    }
+
+    signingConfigs {
+        fixed {
+            storeFile file('keystore/keepsake.jks')
+            storePassword 'keepsake'
+            keyAlias 'keepsake'
+            keyPassword 'keepsake'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fixed
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixed
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
