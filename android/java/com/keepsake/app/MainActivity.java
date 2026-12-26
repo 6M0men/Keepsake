@@ -52,6 +52,11 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) showOffline();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 String host = u.getHost() == null ? "" : u.getHost();
@@ -69,6 +74,19 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         handleIntent(getIntent(), false);
+    }
+
+    /** No network on the first open: say so in words, with a button that tries again. */
+    private void showOffline() {
+        String html = "<!DOCTYPE html><html dir=\"rtl\" lang=\"ar\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
+                + "background:#0f172a;color:#e9effc;font-family:system-ui,sans-serif;text-align:center;padding:24px}"
+                + "button{margin-top:18px;padding:14px 22px;border:0;border-radius:12px;background:#34d399;"
+                + "color:#06281d;font-size:1rem;font-weight:700}</style></head><body><div>"
+                + "<p style=\"font-size:1.1rem\">محتاج نت أول مرة عشان يفتح كيپ سيك</p>"
+                + "<p style=\"color:#93a4c6;font-size:.9rem\">Keepsake needs a connection the first time it opens.</p>"
+                + "<button onclick=\"location.href='" + HOME + "'\">جرّب تاني</button></div></body></html>";
+        web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
     }
 
     @Override
