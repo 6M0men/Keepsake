@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     /** The web app. One copy of the code, every install stays current. */
     /* Bumped with every build: the page is fetched at a fresh address, so neither
        the WebView cache nor the service worker can hand back an older copy. */
-    private static final String V = "v6";
+    private static final String V = "v7";
     private static final String HOME = "https://6m0men.github.io/Keepsake/index.html?v=" + V;
     private static final String BG = "#0f172a";
 
