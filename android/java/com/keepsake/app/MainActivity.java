@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -43,6 +45,10 @@ public class MainActivity extends Activity {
     private static final String SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file";
     private static final int REQ_AUTH = 1001;   // Google's own "allow this app" screen
     private static final int REQ_PICK = 1002;   // the system's account picker
+    private static final int REQ_FILE = 1003;   // the phone's photo picker, for a card image
+
+    /** Held while Android's photo picker is open, so its answer can go back to the page. */
+    private ValueCallback<Uri[]> filePathCallback;
     private Intent recoverIntent;
     private Account pendingAccount;
 
@@ -81,6 +87,29 @@ public class MainActivity extends Activity {
                     return false;               // the app itself, and its data endpoint
                 }
                 startActivity(new Intent(Intent.ACTION_VIEW, u));   // saved links open in the browser
+                return true;
+            }
+        });
+
+        /* Without this, a file input on the page does nothing at all: the WebView has
+           no file chooser of its own, so "add a photo" was a dead button in the APK. */
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                Intent pick = params.createIntent();      // already limited to image/*
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "اختار صورة"), REQ_FILE);
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
                 return true;
             }
         });
@@ -216,6 +245,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_FILE) {
+            Uri[] picked = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    picked = new Uri[n];
+                    for (int i = 0; i < n; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    picked = new Uri[]{ data.getData() };
+                }
+            }
+            if (filePathCallback != null) {
+                filePathCallback.onReceiveValue(picked);
+                filePathCallback = null;
+            }
+            return;
+        }
         if (req == REQ_PICK) {
             String name = (res == RESULT_OK && data != null)
                     ? data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) : null;
@@ -233,6 +279,12 @@ public class MainActivity extends Activity {
     public class Bridge {
         /** Called by the page as KeepsakeNative.google(). The answer comes back
          *  later, asynchronously, through window.ksToken(json). */
+        /** True from this build on: the wrapper can open the phone's photo picker. */
+        @JavascriptInterface
+        public boolean canPickImage() {
+            return true;
+        }
+
         @JavascriptInterface
         public void google() {
             runOnUiThread(new Runnable() {
