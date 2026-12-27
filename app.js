@@ -374,8 +374,8 @@
   function whenText(iso) {
     if (!iso) return '—';
     try {
-      return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB',
-        { day: 'numeric', month: 'short', year: 'numeric' });
+      return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB',
+        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     } catch (e) { return iso.slice(0, 10); }
   }
 
