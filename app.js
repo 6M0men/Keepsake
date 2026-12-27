@@ -56,8 +56,12 @@
       foldersTitle: 'الفولدرات', folderEmpty: 'مفيش فولدرات لسه',
       photoBtn: 'صورة من التلفون', photoBusy: 'بنجهّز الصورة…', photoBig: 'الصورة دي مش راضية تتصغّر. جرّب صورة تانية.',
       photoOldApp: 'النسخة دي من التطبيق مش بتفتح صور التلفون. نزّل آخر نسخة من keepsake.apk.',
+      movedIn: 'نقلنا {n} لينك من الشيت القديم للشيت الجديد.',
+      fellBack: 'بنعرض الشيت القديم لحد ما نصلح ده.',
       savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال',
       googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
+      signInGoogle: 'سجّل الدخول بجوجل', signedInAs: 'مسجّل بجوجل: {e}', notSignedIn: 'مش مسجّل بجوجل.',
+      refreshing: 'بنجدّد الدخول…',
       connecting: 'بنجهّز الشيت…', signFailed: 'مقدرناش نسجّل الدخول. جرّب تاني.',
       noAccount: 'مفيش حساب Google متسجل على التلفون. ضيفه من إعدادات التلفون ← الحسابات، وبعدين اضغط Google تاني.',
       noPlay: 'التلفون ده مفيهوش Google Play services، أو نسخته قديمة، فمش قادرين نفتح تسجيل الدخول من جوه التطبيق.',
@@ -100,8 +104,12 @@
       foldersTitle: 'Folders', folderEmpty: 'No folders yet',
       photoBtn: 'Photo from phone', photoBusy: 'Preparing the photo…', photoBig: 'That photo will not shrink. Try another one.',
       photoOldApp: 'This build of the app cannot open your photos. Install the latest keepsake.apk.',
+      movedIn: 'Moved {n} links from the old sheet into the new one.',
+      fellBack: 'Showing the old sheet until this is fixed.',
       savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed',
       googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
+      signInGoogle: 'Sign in with Google', signedInAs: 'Signed in with Google: {e}', notSignedIn: 'Not signed in with Google.',
+      refreshing: 'Refreshing the sign-in…',
       connecting: 'Setting up the sheet…', signFailed: 'Sign-in did not work. Try again.',
       noAccount: 'No Google account is added to this phone. Add one in the phone settings, then tap Google again.',
       noPlay: 'This phone has no Google Play services, or an old copy, so sign-in cannot open inside the app.',
@@ -259,7 +267,7 @@
   var SHEET_NAME = 'Keepsake';
   var HEAD = ['Date Added', 'Link', 'Title', 'Folder', 'Category', 'Why I Saved It', 'Image URL', 'Notes'];
 
-  function gfetch(url, opt) {
+  function gfetch(url, opt, retried) {
     opt = opt || {};
     opt.headers = Object.assign({ Authorization: 'Bearer ' + gs.token }, opt.headers || {});
     return fetch(url, opt).then(function (r) {
@@ -267,9 +275,17 @@
         var j = {};
         try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = {}; }
         if (r.status === 401) throw new Error('token');
-        if (!r.ok) throw new Error((j.error && j.error.message) || ('http ' + r.status));
+        var msg = (j.error && j.error.message) || ('http ' + r.status);
+        /* a stale or under-scoped token shows up as a permission refusal */
+        if (r.status === 403 && /permission|credential|scope|denied/i.test(msg)) throw new Error('token');
+        if (!r.ok) throw new Error(msg);
         return j;
       });
+    }).catch(function (err) {
+      /* An hour-old token is the ordinary reason a call starts failing.
+         Fetch a new one silently and try the same request once more. */
+      if (retried || String(err && err.message) !== 'token') throw err;
+      return withFreshToken().then(function () { return gfetch(url, opt, true); });
     });
   }
 
@@ -432,6 +448,15 @@
         ls(LS.token, null);
         throw new Error(t('sessionEnded'));
       }
+      /* Never strand the person on an empty screen: if the old key store still
+         works, go back to it and say why, keeping the real message on record. */
+      ls('ks.lastErr', JSON.stringify({ at: Date.now(), action: action, msg: String(err && err.message || err) }));
+      if (key()) {
+        /* the old sheet still works, so keep the person's links on screen */
+        ls(LS.mode, 'cloud');
+        banner((err && err.message ? err.message + ' — ' : '') + t('fellBack'));
+        return api(action, data);
+      }
       throw err;
     });
   }
@@ -444,9 +469,31 @@
     toast(msg);
   }
 
+  var tokenWait = null;
+
+  /* Ask the wrapper for a fresh token for the account that already signed in.
+     Google's tokens last about an hour, so this runs quietly in the background. */
+  function withFreshToken() {
+    var b = bridge();
+    if (!b || !b.refreshToken) return Promise.reject(new Error('no bridge'));
+    return new Promise(function (resolve, reject) {
+      tokenWait = { resolve: resolve, reject: reject };
+      setTimeout(function () {
+        if (tokenWait) { tokenWait.reject(new Error('token timeout')); tokenWait = null; }
+      }, 20000);
+      try { b.refreshToken(); } catch (e) { tokenWait = null; reject(e); }
+    });
+  }
+
   window.ksToken = function (payload) {
     var p = {};
     try { p = JSON.parse(payload); } catch (e) { p = { error: 'bad' }; }
+    if (tokenWait) {
+      var w = tokenWait; tokenWait = null;
+      if (p.token) { gs.token = p.token; ls(LS.token, p.token); w.resolve(p.token); }
+      else w.reject(new Error(p.error || 'no token'));
+      return;
+    }
     if (p.error === 'no_account') { signError(t('noAccount')); return; }
     if (p.error === 'no_play') { signError(t('noPlay')); return; }
     if (p.error === 'cancelled') { signError(t('signCancel')); return; }
@@ -458,6 +505,8 @@
     ls(LS.token, p.token);
     toast(t('connecting'));
     ensureSheet().then(function () {
+      return migrateFromKey();
+    }).then(function () {
       ls(LS.mode, 'gsheet');
       if ($('#firstrun').open) $('#firstrun').close();
       toast(t('sheetReady'));
@@ -475,6 +524,38 @@
       localPut({ seq: local.seq, folders: local.folders, items: [] });
       toast(t('moveDone'));
     }).catch(function () { });
+  }
+
+  /* His links already exist in the old sheet. A Google-created sheet starts empty,
+     and drive.file cannot see the old one, so copy the rows across once. */
+  function migrateFromKey() {
+    var k = key();
+    if (!k) return Promise.resolve();
+    return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + gs.sheet + '/values/Links!A2:H')
+      .then(function (j) {
+        if ((j.values || []).filter(function (r) { return r && r[1]; }).length) return null;
+        return oldRows(k).then(function (rows) {
+          if (!rows.length) return null;
+          return sheetAddMany(rows).then(function () {
+            toast(fmt(t('movedIn'), { n: rows.length }));
+          });
+        });
+      })
+      .catch(function () { });
+  }
+
+  function oldRows(k) {
+    var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    var url = ls(LS.api) || (local ? '/api' : CFG.endpoint);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ k: k, action: 'list' }),
+      redirect: 'follow'
+    }).then(function (r) { return r.text(); }).then(function (txt) {
+      var j = JSON.parse(txt);
+      return (j.items || []).filter(function (it) { return it && it.link; });
+    }).catch(function () { return []; });
   }
 
   function signInWithGoogle() {
@@ -997,6 +1078,29 @@
     $('#s_mode').textContent = t('mode') + ': ' + (mode() ? (isLocal() ? t('modeLocal') : t('modeCloud')) : '-');
     $('#s_stats').textContent = fmt(t('stats'), { n: state.items.length, f: folderList().length });
     $('#s_endpoint').textContent = isLocal() ? t('localNote') : (key() ? 'Server: ' + endpoint() : '');
+    var acc = $('#s_account');
+    if (isSheet()) {
+      acc.hidden = false;
+      acc.textContent = gs.email ? fmt(t('signedInAs'), { e: gs.email }) : t('notSignedIn');
+      $('#btnShowKey').hidden = true;
+    } else {
+      acc.hidden = true;
+      $('#btnShowKey').hidden = false;
+    }
+    var gbtn = $('#btnGoogle');
+    if (gbtn) {
+      gbtn.hidden = !(canSignIn() && !isSheet());
+      gbtn.onclick = signInWithGoogle;
+    }
+    var last = $('#s_lastErr');
+    var rec = null;
+    try { rec = JSON.parse(ls('ks.lastErr') || 'null'); } catch (e) { rec = null; }
+    if (rec && rec.msg) {
+      last.hidden = false;
+      last.textContent = 'Last error (' + rec.action + '): ' + rec.msg;
+    } else {
+      last.hidden = true;
+    }
     $('#setup').showModal();
   }
 
@@ -1447,6 +1551,14 @@
       state.shared = shared;
     }
     if (!mode()) { openFirstRun(); return; }
+    if (isSheet() && bridge() && bridge().refreshToken) {
+      withFreshToken().catch(function () { }).then(function () {
+        load().then(function () {
+          if (state.shared) autoSaveShared(state.shared, state.sharedTitle || '');
+        });
+      });
+      return;
+    }
     load().then(function () {
       if (state.shared) autoSaveShared(state.shared, state.sharedTitle || '');
     });

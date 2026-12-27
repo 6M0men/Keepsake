@@ -1,6 +1,8 @@
 /* Keepsake service worker: keeps the app shell on the phone so it opens
-   instantly on a weak connection. Data always comes from the server. */
-var CACHE = 'keepsake-v3';
+   instantly on a weak connection, but always prefers a fresh copy so an
+   update reaches the phone on the next open instead of weeks later.
+   Data always comes from the server. */
+var CACHE = 'keepsake-v4';
 var SHELL = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', function (e) {
@@ -20,15 +22,16 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== location.origin) return;   // the Sheet API and thumbnails go straight to the network
   e.respondWith(
-    caches.match(req).then(function (hit) {
-      if (hit) return hit;
-      return fetch(req).then(function (res) {
-        if (res && res.status === 200 && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
-        return res;
-      }).catch(function () { return caches.match('./index.html'); });
+    fetch(req).then(function (res) {
+      if (res && res.status === 200 && res.type === 'basic') {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (hit) {
+        return hit || caches.match('./index.html');
+      });
     })
   );
 });

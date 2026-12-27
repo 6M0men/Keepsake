@@ -186,6 +186,7 @@
     <button type="button" class="icon" data-close aria-label="Close">✕</button>
   </div>
   <p class="dim" id="s_mode"></p>
+  <p class="dim" id="s_account"></p>
   <p class="dim" id="s_stats"></p>
   <div class="actions">
     <button type="button" class="ghost" id="btnExport" data-t="export">Export backup</button>
@@ -194,6 +195,7 @@
   </div>
   <input type="file" id="fileImport" accept=".json,application/json" hidden>
 
+  <button type="button" class="primary" id="btnGoogle" data-t="signInGoogle" hidden>Sign in with Google</button>
   <button type="button" class="linkBtn" id="btnShowKey" data-t="useKey">I have a key</button>
   <div id="keyBox" hidden>
     <p class="dim" id="s_help" data-t="keyHelp">Paste the key from your Apps Script project.</p>
@@ -203,6 +205,7 @@
     <button type="button" class="primary" id="btnConnect" data-t="connect">Connect</button>
   </div>
   <p class="dim small" id="s_endpoint"></p>
+  <p class="dim small" id="s_lastErr" hidden></p>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
