@@ -6,6 +6,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -51,6 +52,11 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private Intent recoverIntent;
     private Account pendingAccount;
+
+    /** The Google account that signed in, so a new token can be fetched silently later. */
+    private SharedPreferences prefs() {
+        return getSharedPreferences("keepsake", MODE_PRIVATE);
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -217,6 +223,7 @@ public class MainActivity extends Activity {
             public void run() {
                 try {
                     String token = GoogleAuthUtil.getToken(MainActivity.this, account, SCOPE);
+                    prefs().edit().putString("account", account.name).apply();
                     sendToken("{\"token\":" + jsStr(token) + ",\"email\":" + jsStr(account.name) + "}");
                 } catch (UserRecoverableAuthException e) {
                     // Google wants the person to allow the app once. Show its own screen.
@@ -283,6 +290,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean canPickImage() {
             return true;
+        }
+
+        /** A new token for the account that already signed in, with no screen shown. */
+        @JavascriptInterface
+        public void refreshToken() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    String name = prefs().getString("account", null);
+                    if (name == null || name.isEmpty()) { startGoogle(); return; }
+                    tokenFor(new Account(name, "com.google"));
+                }
+            });
         }
 
         @JavascriptInterface
