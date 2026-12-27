@@ -58,7 +58,10 @@
       savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال',
       googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
       connecting: 'بنجهّز الشيت…', signFailed: 'مقدرناش نسجّل الدخول. جرّب تاني.',
-      noAccount: 'مفيش حساب Google على التلفون ده.', sessionEnded: 'الجلسة خلصت. اضغط Google تاني.',
+      noAccount: 'مفيش حساب Google متسجل على التلفون. ضيفه من إعدادات التلفون ← الحسابات، وبعدين اضغط Google تاني.',
+      noPlay: 'التلفون ده مفيهوش Google Play services، أو نسخته قديمة، فمش قادرين نفتح تسجيل الدخول من جوه التطبيق.',
+      signCancel: 'اتلغى تسجيل الدخول. اضغط Google لما تكون جاهز.',
+      sessionEnded: 'الجلسة خلصت. اضغط Google تاني.',
       sheetReady: 'الشيت جاهز', sheetFail: 'الشيت مش راضي يتفتح. جرّب تاني.'
     },
     en: {
@@ -98,7 +101,10 @@
       savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed',
       googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
       connecting: 'Setting up the sheet…', signFailed: 'Sign-in did not work. Try again.',
-      noAccount: 'No Google account on this phone.', sessionEnded: 'The session ended. Tap Google again.',
+      noAccount: 'No Google account is added to this phone. Add one in the phone settings, then tap Google again.',
+      noPlay: 'This phone has no Google Play services, or an old copy, so sign-in cannot open inside the app.',
+      signCancel: 'Sign-in was cancelled. Tap Google when you are ready.',
+      sessionEnded: 'The session ended. Tap Google again.',
       sheetReady: 'Your sheet is ready', sheetFail: 'That sheet would not open. Try again.'
     }
   };
@@ -429,11 +435,21 @@
   }
 
   /* The wrapper calls this when Google answers. */
+  function signError(msg) {
+    var box = $('#googleErr');
+    if (box) { box.hidden = false; box.textContent = msg; }
+    banner(msg);            /* stays on screen after the toast fades */
+    toast(msg);
+  }
+
   window.ksToken = function (payload) {
     var p = {};
     try { p = JSON.parse(payload); } catch (e) { p = { error: 'bad' }; }
-    if (p.error === 'no_account') { toast(t('noAccount')); return; }
-    if (p.error || !p.token) { toast(t('signFailed')); return; }
+    if (p.error === 'no_account') { signError(t('noAccount')); return; }
+    if (p.error === 'no_play') { signError(t('noPlay')); return; }
+    if (p.error === 'cancelled') { signError(t('signCancel')); return; }
+    if (p.error || !p.token) { signError(t('signFailed')); return; }
+    if ($('#googleErr')) $('#googleErr').hidden = true;
     gs.token = p.token;
     gs.email = p.email || '';
     gs.sheet = '';
