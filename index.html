@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>Keepsake</title>
+<!-- painted before any file loads, so the app never flashes white -->
+<style>html,body{margin:0;background:#0f172a;color:#e9effc}</style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -12,24 +14,34 @@
 </head>
 <body>
 
-<header class="top">
-  <div class="toprow">
-    <h1>Keepsake</h1>
-    <div class="topbtns">
-      <button id="btnRefresh" class="icon" aria-label="Refresh">
-        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></svg>
-      </button>
-      <button id="btnLang" class="icon langbtn" aria-label="Language">EN</button>
-      <button id="btnSettings" class="icon" aria-label="Settings">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.6.1-1-.1-1 2-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3.4h-3.8L10.7 5a7.5 7.5 0 0 0-1.7 1l-2.3-.9-1.9 3.3 2 1.5a7.4 7.4 0 0 0 0 2l-2 1.5 1.9 3.3 2.3-.9c.5.4 1.1.8 1.7 1l.5 1.7H15l.5-1.7c.6-.2 1.2-.6 1.7-1l2.3.9 1.9-3.3-2-1.5Z"/></svg>
-      </button>
+<main id="viewHome" class="view">
+  <header class="top">
+    <div class="toprow">
+      <h1>Keepsake</h1>
+      <div class="topbtns">
+        <button id="btnRefresh" class="icon" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></svg>
+        </button>
+        <button id="btnLang" class="icon langbtn" aria-label="Language">EN</button>
+      </div>
     </div>
-  </div>
-  <input id="q" type="search" autocomplete="off" enterkeyhint="search" data-tp="search">
-  <nav id="chips" class="chips" aria-label="Folders"></nav>
-</header>
+    <input id="q" type="search" autocomplete="off" enterkeyhint="search" data-tp="search">
+    <nav id="chips" class="chips" aria-label="Folders"></nav>
+  </header>
+  <div id="list" class="list"></div>
+</main>
 
-<main id="list" class="list"></main>
+<section id="viewFolders" class="view" hidden>
+  <header class="top">
+    <div class="toprow">
+      <h1 data-t="foldersTitle">الفولدرات</h1>
+      <div class="topbtns">
+        <button id="btnLang4" class="icon langbtn" aria-label="Language">EN</button>
+      </div>
+    </div>
+  </header>
+  <div id="folderList" class="folderList"></div>
+</section>
 
 <div id="banner" class="banner" hidden></div>
 
@@ -37,8 +49,44 @@
   <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
 </button>
 
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-view="home" role="tab">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M4 5.5h7v7H4zM13 5.5h7v7h-7zM4 14h7v4.5H4zM13 14h7v4.5h-7z"/></svg>
+    <span data-t="tabLinks">الروابط</span>
+  </button>
+  <button class="tab" data-view="folders" role="tab">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.9 2.2h7.5a2 2 0 0 1 2 2v8.3a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/></svg>
+    <span data-t="tabFolders">الفولدرات</span>
+  </button>
+  <button class="tab" data-view="settings" role="tab">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.6.1-1-.1-1 2-1.5-1.9-3.3-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3.4h-3.8L10.7 5a7.5 7.5 0 0 0-1.7 1l-2.3-.9-1.9 3.3 2 1.5a7.4 7.4 0 0 0 0 2l-2 1.5 1.9 3.3 2.3-.9c.5.4 1.1.8 1.7 1l.5 1.7H15l.5-1.7c.6-.2 1.2-.6 1.7-1l2.3.9 1.9-3.3-2-1.5Z"/></svg>
+    <span data-t="tabSettings">الإعدادات</span>
+  </button>
+</nav>
+
+<!-- what a share lands on: saved already, with the guess visible and changeable -->
+<dialog id="capture" class="sheet">
+  <div class="grab"></div>
+  <div class="capHead">
+    <img id="c_img" class="capImg" alt="">
+    <div class="capText">
+      <b id="c_title">…</b>
+      <span id="c_site" class="dim"></span>
+    </div>
+  </div>
+  <p id="c_line"></p>
+  <div class="pick" id="c_folders"></div>
+  <div class="capActions">
+    <button type="button" class="ghost" id="c_photo" data-t="photoBtn">صورة من التلفون</button>
+    <button type="button" class="ghost" id="c_edit" data-t="edit">تعديل</button>
+    <button type="button" class="danger" id="c_undo" data-t="undo">تراجع</button>
+  </div>
+  <input type="file" id="c_file" accept="image/*" hidden>
+</dialog>
+
 <!-- add / edit -->
 <dialog id="edit" class="sheet">
+  <div class="grab"></div>
   <form id="editForm" novalidate>
     <div class="sheetHead">
       <h2 id="editTitle" data-t="saveLink">Save a link</h2>
@@ -57,6 +105,8 @@
         <span id="p_site"></span>
       </div>
     </div>
+    <button type="button" class="linkBtn" id="editPhoto" data-t="photoBtn">صورة من التلفون</button>
+    <input type="file" id="editFile" accept="image/*" hidden>
 
     <label data-t="folder">Folder</label>
     <div class="pick" id="pickFolder"></div>
@@ -87,6 +137,7 @@
 
 <!-- detail -->
 <dialog id="detail" class="sheet">
+  <div class="grab"></div>
   <div class="sheetHead">
     <h2 id="d_title">Link</h2>
     <button type="button" class="icon" data-close aria-label="Close">✕</button>
@@ -124,6 +175,7 @@
 
 <!-- setup / settings -->
 <dialog id="setup" class="sheet">
+  <div class="grab"></div>
   <div class="sheetHead">
     <h2 id="s_title" data-t="settings">Settings</h2>
     <button type="button" class="icon" data-close aria-label="Close">✕</button>

@@ -1,6 +1,6 @@
 /* Keepsake service worker: keeps the app shell on the phone so it opens
    instantly on a weak connection. Data always comes from the server. */
-var CACHE = 'keepsake-v2';
+var CACHE = 'keepsake-v3';
 var SHELL = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', function (e) {

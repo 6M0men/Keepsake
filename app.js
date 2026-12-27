@@ -51,7 +51,11 @@
       importConfirm: 'نضيف {n} لينك لـ Keepsake؟', importDone: 'اتضافوا', importing: 'بنضيف {n} لينك…',
       importNone: 'مفيش روابط في الملف ده', importBad: 'الملف ده مقروءش',
       saveFailed: 'محصلش حفظ. جرّب تاني.', localNote: 'روابطك محفوظة على التلفون ده لوحده.',
-      updated: 'اتحدّث', refresh: 'تحديث'
+      updated: 'اتحدّث', refresh: 'تحديث',
+      tabLinks: 'الروابط', tabFolders: 'الفولدرات', tabSettings: 'الإعدادات',
+      foldersTitle: 'الفولدرات', folderEmpty: 'مفيش فولدرات لسه',
+      photoBtn: 'صورة من التلفون', photoBusy: 'بنجهّز الصورة…', photoBig: 'الصورة دي مش راضية تتصغّر. جرّب صورة تانية.',
+      savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال'
     },
     en: {
       search: 'Search your links', all: 'All',
@@ -83,7 +87,11 @@
       importConfirm: 'Add {n} links to Keepsake?', importDone: 'Imported', importing: 'Importing {n} links…',
       importNone: 'No links found in that file', importBad: 'That file could not be read',
       saveFailed: 'That did not save. Try again.', localNote: 'Your links are saved on this phone only.',
-      updated: 'Updated', refresh: 'Refresh'
+      updated: 'Updated', refresh: 'Refresh',
+      tabLinks: 'Links', tabFolders: 'Folders', tabSettings: 'Settings',
+      foldersTitle: 'Folders', folderEmpty: 'No folders yet',
+      photoBtn: 'Photo from phone', photoBusy: 'Preparing the photo…', photoBig: 'That photo will not shrink. Try another one.',
+      savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed'
     }
   };
 
@@ -93,7 +101,7 @@
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   }
 
-  var state = { items: [], folders: [], folder: 'all', q: '', offline: false, editing: null, viewing: null, shared: '' };
+  var state = { items: [], folders: [], folder: 'all', q: '', offline: false, editing: null, viewing: null, shared: '', view: 'home', capture: null, customImage: '' };
   var syncing = false;
   var lastSyncAt = 0;
 
@@ -123,6 +131,11 @@
   function favicon(u) {
     var h = host(u);
     return h ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(h) + '&sz=128' : '';
+  }
+  /* a photo from the phone is already small; only web images get re-sized */
+  function coverSrc(it) {
+    if (!it || !it.image) return '';
+    return /^data:/i.test(it.image) ? it.image : small(it.image);
   }
   function small(img) {
     if (!img || !/^https?:\/\//i.test(img)) return '';
@@ -434,6 +447,7 @@
   function render() {
     var y = window.scrollY;
     renderChips();
+    if (state.view === 'folders') renderFolders();
     var items = filtered();
     var list = $('#list');
 
@@ -470,8 +484,8 @@
   function card(it) {
     var f = (it.folder || '').trim();
     var cover = it.image
-      ? '<img class="coverImg" alt="" loading="lazy" data-stage="small" src="' + esc(small(it.image)) + '"' +
-        ' data-full="' + esc(it.image) + '" data-fb="' + esc(favicon(it.link)) + '">'
+      ? '<img class="coverImg" alt="" loading="lazy" data-stage="small" src="' + esc(coverSrc(it)) + '"' +
+        ' data-full="' + esc(/^data:/i.test(it.image) ? '' : it.image) + '" data-fb="' + esc(favicon(it.link)) + '">'
       : '<span class="tile" style="background:linear-gradient(155deg,hsl(' + hue(it.link) + ' 34% 26%),hsl(' + hue(it.link) + ' 40% 12%))">' +
         '<img class="fav" alt="" loading="lazy" src="' + esc(favicon(it.link)) + '"></span>';
     return '<button class="card" data-row="' + it.row + '">' +
@@ -560,7 +574,7 @@
   function setPreview(image, link) {
     var img = $('#p_img');
     img.onerror = function () { img.onerror = null; img.src = favicon(link); };
-    img.src = image ? small(image) : favicon(link);
+    img.src = /^data:/i.test(image || '') ? image : (image ? small(image) : favicon(link));
   }
 
   function normalizeUrl(v) {
@@ -844,21 +858,179 @@
     history.replaceState({}, '', location.pathname + (qs ? '?' + qs : ''));
   }
 
-  function openShared(url, title) {
-    if (!mode()) return;
-    openEdit(null);
-    $('#f_link').value = url;
-    $('#p_site').textContent = host(url);
-    if (title) { $('#f_title').value = title; }
-    fetchMeta();
-    setTimeout(function () { $('#f_why').focus(); }, 400);
+  /* ---------- views (bottom navigation) ---------- */
+  function setView(v) {
+    if (v === 'settings') { openSetup(); return; }
+    state.view = v;
+    $('#viewHome').hidden = v !== 'home';
+    $('#viewFolders').hidden = v !== 'folders';
+    $('#fab').hidden = v !== 'home';
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+      var on = b.getAttribute('data-view') === v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (v === 'folders') renderFolders();
+    var el = v === 'home' ? $('#viewHome') : $('#viewFolders');
+    el.classList.remove('in');
+    void el.offsetWidth;
+    el.classList.add('in');
+    window.scrollTo(0, 0);
+  }
+
+  function renderFolders() {
+    var fs = folderList();
+    var box = $('#folderList');
+    if (!fs.length) {
+      box.innerHTML = '<div class="empty"><p>' + esc(t('folderEmpty')) + '</p></div>';
+      return;
+    }
+    box.innerHTML = fs.map(function (f) {
+      var mine = state.items.filter(function (it) { return (it.folder || '') === f; });
+      var cover = mine.filter(function (it) { return it.image; })[0];
+      var first = mine[0];
+      var icon = cover
+        ? '<img alt="" loading="lazy" src="' + esc(coverSrc(cover)) + '">'
+        : '<img alt="" loading="lazy" src="' + esc(first ? favicon(first.link) : '') + '">';
+      return '<button class="frow" data-folder="' + esc(f) + '">' +
+        '<span class="ficon">' + icon + '</span>' +
+        '<b>' + esc(f) + '</b><i>' + mine.length + '</i></button>';
+    }).join('');
+  }
+
+  /* ---------- a photo from the phone instead of the page's own preview ---------- */
+  var PHOTO_MAX = 16000;   /* one Sheet cell stays small enough to stay readable */
+
+  function encodePhoto(im, side, q) {
+    var sc = Math.min(1, side / Math.max(im.width, im.height));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * sc));
+    c.height = Math.max(1, Math.round(im.height * sc));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', q);
+  }
+
+  function photoFrom(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error(t('photoBig'))); };
+      fr.onload = function () {
+        var im = new Image();
+        im.onerror = function () { reject(new Error(t('photoBig'))); };
+        im.onload = function () {
+          var side = 420, q = 0.78, url = '';
+          for (var i = 0; i < 8; i++) {
+            url = encodePhoto(im, side, q);
+            if (url.length <= PHOTO_MAX) break;
+            side = Math.round(side * 0.82);
+            q = Math.max(0.42, q - 0.07);
+          }
+          if (!url || url.length > PHOTO_MAX) reject(new Error(t('photoBig')));
+          else resolve(url);
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  /* ---------- the sheet a share lands on: already saved, guess on show ---------- */
+  function showCapture(it) {
+    state.capture = it;
+    var img = $('#c_img');
+    img.onerror = function () { img.onerror = null; img.src = favicon(it.link); };
+    img.src = coverSrc(it) || favicon(it.link);
+    $('#c_title').textContent = it.title || host(it.link) || t('untitled');
+    $('#c_site').textContent = host(it.link);
+    $('#c_line').textContent = it.row
+      ? (it.folder ? fmt(t('savedIn'), { f: it.folder }) : t('savedHere'))
+      : t('reading');
+    $('#c_folders').innerHTML = folderList().map(function (f) {
+      return '<button type="button" class="pchip' + ((it.folder || '') === f ? ' on' : '') +
+        '" data-cfolder="' + esc(f) + '">' + esc(f) + '</button>';
+    }).join('');
+    if (!$('#capture').open) $('#capture').showModal();
+  }
+
+  function updateCapture(patch) {
+    var it = Object.assign({}, state.capture, patch);
+    var i = state.items.findIndex(function (x) { return x.row === it.row; });
+    if (i >= 0) state.items[i] = it;
+    cacheSave(); render(); showCapture(it);
+    return api('update', { row: it.row, item: it }).then(function (j) {
+      if (j && j.item) {
+        var k = state.items.findIndex(function (x) { return x.row === j.item.row; });
+        if (k >= 0) state.items[k] = j.item;
+        cacheSave(); render(); showCapture(j.item);
+      }
+    }).catch(function (err) { toast(err.message || t('saveFailed')); });
+  }
+
+  function fillMeta(saved) {
+    api('meta', { url: saved.link }).then(function (m) {
+      if (!state.capture || state.capture.row !== saved.row || state.capture.customPhoto) return;
+      var patch = {};
+      if (m.title && !saved.title) patch.title = m.title;
+      if (m.image && !saved.image) patch.image = m.image;
+      if (!saved.folder && m.title) patch.folder = suggestFolder(saved.link + ' ' + host(saved.link) + ' ' + m.title);
+      if (!patch.title && !patch.image && !patch.folder) return;
+      return updateCapture(patch);
+    }).catch(function () { });
+  }
+
+  /* Sharing into Keepsake saves it straight away: one tap in the share sheet and it
+     is in. The guess (folder, category) stays on screen and can be changed, and the
+     page's real title and image land a moment later. */
+  function autoSaveShared(url, title) {
+    if (!mode()) { state.shared = url; openFirstRun(); return; }
+    var h = host(url);
+    var words = url + ' ' + h + ' ' + (title || '');
+    var item = {
+      link: url,
+      title: title || '',
+      image: '',
+      folder: suggestFolder(words),
+      category: suggestCategory(words, h),
+      why: '',
+      notes: ''
+    };
+    showCapture(item);
+    api('add', { item: item }).then(function (j) {
+      var saved = j.item || Object.assign({ row: Date.now() }, item);
+      state.items.push(saved);
+      if (saved.folder && state.folders.indexOf(saved.folder) < 0) state.folders.push(saved.folder);
+      cacheSave(); render(); showCapture(saved);
+      toast(saved.folder ? fmt(t('savedIn'), { f: saved.folder }) : t('savedHere'));
+      fillMeta(saved);
+    }).catch(function (err) {
+      if ($('#capture').open) $('#capture').close();
+      openEdit(item);
+      $('#editErr').hidden = false;
+      $('#editErr').textContent = err.message || t('saveFailed');
+    });
+  }
+
+  function onPhoto(file, where) {
+    if (!file) return;
+    toast(t('photoBusy'));
+    photoFrom(file).then(function (url) {
+      if (where === 'capture') {
+        if (!state.capture || !state.capture.row) { state.customImage = url; return; }
+        state.capture.customPhoto = true;
+        updateCapture({ image: url });
+      } else {
+        state.customImage = url;
+        $('#f_link').setAttribute('data-image', url);
+        setPreview(url, normalizeUrl($('#f_link').value));
+      }
+    }).catch(function (err) { toast(err.message || t('photoBig')); });
   }
 
   /* called by the Android wrapper when a link is shared into the app */
   window.ksShare = function (url, title) {
     state.shared = url;
     if (!mode()) { openFirstRun(); return; }
-    openShared(url, title || '');
+    autoSaveShared(url, title || '');
   };
 
   /* ---------- wiring ---------- */
@@ -941,7 +1113,46 @@
       if (document.visibilityState === 'visible') refresh(false);
     });
     window.addEventListener('focus', function () { refresh(false); });
-    $('#btnSettings').addEventListener('click', openSetup);
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+      b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
+    });
+    $('#folderList').addEventListener('click', function (e) {
+      var b = e.target.closest('.frow');
+      if (!b) return;
+      state.folder = b.getAttribute('data-folder');
+      setView('home');
+      render();
+    });
+    $('#c_folders').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cfolder]');
+      if (!b || !state.capture || !state.capture.row) return;
+      updateCapture({ folder: b.getAttribute('data-cfolder') });
+    });
+    $('#c_photo').addEventListener('click', function () { $('#c_file').click(); });
+    $('#c_file').addEventListener('change', function (e) {
+      onPhoto(e.target.files && e.target.files[0], 'capture');
+      e.target.value = '';
+    });
+    $('#editPhoto').addEventListener('click', function () { $('#editFile').click(); });
+    $('#editFile').addEventListener('change', function (e) {
+      onPhoto(e.target.files && e.target.files[0], 'edit');
+      e.target.value = '';
+    });
+    $('#c_edit').addEventListener('click', function () {
+      var it = state.capture;
+      if ($('#capture').open) $('#capture').close();
+      if (it && it.row) openEdit(it);
+    });
+    $('#c_undo').addEventListener('click', function () {
+      var it = state.capture;
+      if (!it || !it.row) { if ($('#capture').open) $('#capture').close(); return; }
+      api('del', { row: it.row }).then(function () {
+        state.items = state.items.filter(function (x) { return x.row !== it.row; });
+        cacheSave(); render();
+        if ($('#capture').open) $('#capture').close();
+        toast(t('undone'));
+      }).catch(function (err) { toast(err.message || t('saveFailed')); });
+    });
     $('#btnConnect').addEventListener('click', connect);
     $('#btnExport').addEventListener('click', exportBackup);
     $('#btnImport').addEventListener('click', function () { $('#fileImport').click(); });
@@ -949,7 +1160,7 @@
       if (e.target.files && e.target.files[0]) importBackup(e.target.files[0]);
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('#btnLang, #btnLang2, #btnLang3'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('#btnLang, #btnLang2, #btnLang3, #btnLang4'), function (b) {
       b.addEventListener('click', function () {
         setLang(lang === 'ar' ? 'en' : 'ar');
         if ($('#firstrun').open) { /* keep it open */ }
@@ -965,12 +1176,14 @@
     takeKeyFromUrl();
     var shared = sharedLink();
     if (shared) {
+      var qp = new URLSearchParams(location.search);
+      state.sharedTitle = qp.get('title') || '';
       history.replaceState({}, '', location.pathname);
       state.shared = shared;
     }
     if (!mode()) { openFirstRun(); return; }
     load().then(function () {
-      if (state.shared) openShared(state.shared, '');
+      if (state.shared) autoSaveShared(state.shared, state.sharedTitle || '');
     });
   }
 
