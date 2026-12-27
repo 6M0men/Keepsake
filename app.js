@@ -14,7 +14,7 @@
 
   var LS = {
     key: 'ks.key', api: 'ks.api', cache: 'ks.cache',
-    mode: 'ks.mode', lang: 'ks.lang', local: 'ks.local', token: 'ks.token'
+    mode: 'ks.mode', lang: 'ks.lang', local: 'ks.local', token: 'ks.token', email: 'ks.email'
   };
 
   var CATEGORY_SEED = ['Article', 'Video', 'Docs', 'Code', 'Tool', 'Recipe', 'Playlist', 'Idea'];
@@ -61,6 +61,9 @@
       savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال',
       googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
       signInGoogle: 'سجّل الدخول بجوجل', signedInAs: 'مسجّل بجوجل: {e}', notSignedIn: 'مش مسجّل بجوجل.',
+      signInAgain: 'سجّل الدخول من جديد', signOut: 'تسجيل الخروج',
+      stateSignedOut: 'مش مسجّل بجوجل — روابطك مش هتظهر غير لما تسجّل الدخول.',
+      stateSignedIn: 'مسجّل بجوجل: {e}',
       refreshing: 'بنجدّد الدخول…',
       connecting: 'بنجهّز الشيت…', signFailed: 'مقدرناش نسجّل الدخول. جرّب تاني.',
       noAccount: 'مفيش حساب Google متسجل على التلفون. ضيفه من إعدادات التلفون ← الحسابات، وبعدين اضغط Google تاني.',
@@ -109,6 +112,9 @@
       savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed',
       googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
       signInGoogle: 'Sign in with Google', signedInAs: 'Signed in with Google: {e}', notSignedIn: 'Not signed in with Google.',
+      signInAgain: 'Sign in again', signOut: 'Sign out',
+      stateSignedOut: 'Not signed in with Google — your links cannot load until you do.',
+      stateSignedIn: 'Signed in with Google: {e}',
       refreshing: 'Refreshing the sign-in…',
       connecting: 'Setting up the sheet…', signFailed: 'Sign-in did not work. Try again.',
       noAccount: 'No Google account is added to this phone. Add one in the phone settings, then tap Google again.',
@@ -274,18 +280,25 @@
       return r.text().then(function (txt) {
         var j = {};
         try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = {}; }
-        if (r.status === 401) throw new Error('token');
         var msg = (j.error && j.error.message) || ('http ' + r.status);
+        var e = new Error(r.status === 401 ? 'token' : msg);
+        e.status = r.status;
+        e.service = msg;
         /* a stale or under-scoped token shows up as a permission refusal */
-        if (r.status === 403 && /permission|credential|scope|denied/i.test(msg)) throw new Error('token');
-        if (!r.ok) throw new Error(msg);
+        if (r.status === 401 || (r.status === 403 && /permission|credential|scope|denied/i.test(msg))) e.token = true;
+        if (!r.ok) throw e;
         return j;
       });
     }).catch(function (err) {
       /* An hour-old token is the ordinary reason a call starts failing.
          Fetch a new one silently and try the same request once more. */
-      if (retried || String(err && err.message) !== 'token') throw err;
-      return withFreshToken().then(function () { return gfetch(url, opt, true); });
+      if (retried || !err.token) throw err;
+      return withFreshToken().then(function () {
+        return gfetch(url, opt, true);
+      }).catch(function (rerr) {
+        err.refresh = String((rerr && rerr.message) || rerr);
+        throw err;
+      });
     });
   }
 
@@ -450,11 +463,16 @@
       }
       /* Never strand the person on an empty screen: if the old key store still
          works, go back to it and say why, keeping the real message on record. */
-      ls('ks.lastErr', JSON.stringify({ at: Date.now(), action: action, msg: String(err && err.message || err) }));
+      var detail = (err && err.service) ? err.service : String((err && err.message) || err);
+      var stamp = (err && err.status) ? err.status + ' · ' : '';
+      ls('ks.lastErr', JSON.stringify({
+        at: Date.now(), action: action, status: (err && err.status) || 0,
+        msg: detail, refresh: (err && err.refresh) || '', mode: mode()
+      }));
       if (key()) {
         /* the old sheet still works, so keep the person's links on screen */
         ls(LS.mode, 'cloud');
-        banner((err && err.message ? err.message + ' — ' : '') + t('fellBack'));
+        banner(stamp + detail + ' — ' + t('fellBack'));
         return api(action, data);
       }
       throw err;
@@ -490,7 +508,13 @@
     try { p = JSON.parse(payload); } catch (e) { p = { error: 'bad' }; }
     if (tokenWait) {
       var w = tokenWait; tokenWait = null;
-      if (p.token) { gs.token = p.token; ls(LS.token, p.token); w.resolve(p.token); }
+      if (p.token) {
+        gs.token = p.token;
+        ls(LS.token, p.token);
+        if (p.email) { gs.email = p.email; ls(LS.email, p.email); }
+        renderGoogleState();
+        w.resolve(p.token);
+      }
       else w.reject(new Error(p.error || 'no token'));
       return;
     }
@@ -503,6 +527,7 @@
     gs.email = p.email || '';
     gs.sheet = '';
     ls(LS.token, p.token);
+    ls(LS.email, gs.email);
     toast(t('connecting'));
     ensureSheet().then(function () {
       return migrateFromKey();
@@ -556,6 +581,55 @@
       var j = JSON.parse(txt);
       return (j.items || []).filter(function (it) { return it && it.link; });
     }).catch(function () { return []; });
+  }
+
+  /* Exactly two states, everywhere they are shown. */
+  function googleState() {
+    if (!canSignIn() || !mode() || isLocal() || mode() === 'cloud') return 'none';
+    if (isSheet() && (gs.token || gs.email)) return 'in';
+    return 'out';
+  }
+
+  function renderGoogleState() {
+    var st = googleState();
+    var box = $('#gState');
+    if (box) {
+      box.hidden = st === 'none';
+      $('#gWho').textContent = st === 'in' ? fmt(t('stateSignedIn'), { e: gs.email || '…' }) : t('stateSignedOut');
+      $('#btnSignOut').hidden = st !== 'in';
+      $('#btnGoogle').hidden = st === 'in';
+      $('#btnGoogle').textContent = st === 'in' ? t('signInAgain') : t('signInGoogle');
+      $('#btnGoogle').onclick = st === 'in' ? forceSignIn : signInWithGoogle;
+    }
+    var line = $('#stateLine');
+    if (line) {
+      var show = st !== 'none' && !state.items.length;
+      line.hidden = !show;
+      if (show) line.textContent = st === 'in' ? fmt(t('stateSignedIn'), { e: gs.email || '…' }) : t('stateSignedOut');
+    }
+  }
+
+  function signOutGoogle() {
+    ls(LS.token, null); ls(LS.email, null); ls('ks.lastErr', null);
+    gs.token = ''; gs.email = ''; gs.sheet = '';
+    var b = bridge();
+    if (b && b.signOut) { try { b.signOut(); } catch (e) { } }
+    ls(LS.mode, 'local');
+    if ($('#setup').open) $('#setup').close();
+    toast(t('signOut'));
+    setTimeout(function () { location.reload(); }, 400);
+  }
+
+  /* One tap that throws away the old token and account and asks Google again. */
+  function forceSignIn() {
+    ls(LS.token, null);
+    ls('ks.lastErr', null);
+    gs.token = ''; gs.sheet = ''; gs.email = '';
+    if ($('#setup').open) $('#setup').close();
+    var b = bridge();
+    if (!b || !b.google) { toast(t('signFailed')); return; }
+    toast(t('connecting'));
+    try { b.google(); } catch (e) { toast(t('signFailed')); }
   }
 
   function signInWithGoogle() {
@@ -780,6 +854,7 @@
   function render() {
     var y = window.scrollY;
     renderChips();
+    renderGoogleState();
     if (state.view === 'folders') renderFolders();
     var items = filtered();
     var list = $('#list');
@@ -1078,26 +1153,15 @@
     $('#s_mode').textContent = t('mode') + ': ' + (mode() ? (isLocal() ? t('modeLocal') : t('modeCloud')) : '-');
     $('#s_stats').textContent = fmt(t('stats'), { n: state.items.length, f: folderList().length });
     $('#s_endpoint').textContent = isLocal() ? t('localNote') : (key() ? 'Server: ' + endpoint() : '');
-    var acc = $('#s_account');
-    if (isSheet()) {
-      acc.hidden = false;
-      acc.textContent = gs.email ? fmt(t('signedInAs'), { e: gs.email }) : t('notSignedIn');
-      $('#btnShowKey').hidden = true;
-    } else {
-      acc.hidden = true;
-      $('#btnShowKey').hidden = false;
-    }
-    var gbtn = $('#btnGoogle');
-    if (gbtn) {
-      gbtn.hidden = !(canSignIn() && !isSheet());
-      gbtn.onclick = signInWithGoogle;
-    }
+    renderGoogleState();
+    $('#btnShowKey').hidden = isSheet();
     var last = $('#s_lastErr');
     var rec = null;
     try { rec = JSON.parse(ls('ks.lastErr') || 'null'); } catch (e) { rec = null; }
     if (rec && rec.msg) {
       last.hidden = false;
-      last.textContent = 'Last error (' + rec.action + '): ' + rec.msg;
+      last.textContent = 'Last error: ' + rec.action + ' · ' + (rec.status || '?') + ' · ' + rec.msg +
+        (rec.refresh ? ' · refresh: ' + rec.refresh : '') + (rec.mode ? ' · mode: ' + rec.mode : '');
     } else {
       last.hidden = true;
     }
@@ -1468,6 +1532,7 @@
     $('#d_del').addEventListener('click', del);
 
     $('#chooseLocal').addEventListener('click', pickLocal);
+    $('#btnSignOut').addEventListener('click', signOutGoogle);
     if (canSignIn() && $('#chooseGoogle')) {
       $('#chooseGoogle').hidden = false;
       $('#chooseGoogle').addEventListener('click', signInWithGoogle);
@@ -1537,9 +1602,22 @@
     });
   }
 
+  /* A new service worker means a new version of the app is on the phone:
+     reload once so the person is never looking at old code. */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      try {
+        if (sessionStorage.getItem('ks.reloaded') === '1') return;
+        sessionStorage.setItem('ks.reloaded', '1');
+      } catch (e) { /* private mode */ }
+      location.reload();
+    });
+  }
+
   function boot() {
     lang = ls(LS.lang) === 'en' ? 'en' : 'ar';
     gs.token = ls(LS.token) || '';
+    gs.email = ls(LS.email) || '';
     setLang(lang, false);
     bind();
     takeKeyFromUrl();

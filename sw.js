@@ -2,7 +2,7 @@
    instantly on a weak connection, but always prefers a fresh copy so an
    update reaches the phone on the next open instead of weeks later.
    Data always comes from the server. */
-var CACHE = 'keepsake-v4';
+var CACHE = 'keepsake-v5';
 var SHELL = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', function (e) {

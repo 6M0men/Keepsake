@@ -29,6 +29,7 @@
     <nav id="chips" class="chips" aria-label="Folders"></nav>
   </header>
   <div id="list" class="list"></div>
+  <p id="stateLine" class="stateLine" hidden></p>
 </main>
 
 <section id="viewFolders" class="view" hidden>
@@ -185,8 +186,12 @@
     <h2 id="s_title" data-t="settings">Settings</h2>
     <button type="button" class="icon" data-close aria-label="Close">✕</button>
   </div>
+  <div id="gState" class="gstate" hidden>
+    <p id="gWho"></p>
+    <button type="button" class="ghost" id="btnSignOut" data-t="signOut" hidden>تسجيل الخروج</button>
+    <button type="button" class="primary" id="btnGoogle" data-t="signInGoogle" hidden>سجّل الدخول بجوجل</button>
+  </div>
   <p class="dim" id="s_mode"></p>
-  <p class="dim" id="s_account"></p>
   <p class="dim" id="s_stats"></p>
   <div class="actions">
     <button type="button" class="ghost" id="btnExport" data-t="export">Export backup</button>
@@ -195,7 +200,6 @@
   </div>
   <input type="file" id="fileImport" accept=".json,application/json" hidden>
 
-  <button type="button" class="primary" id="btnGoogle" data-t="signInGoogle" hidden>Sign in with Google</button>
   <button type="button" class="linkBtn" id="btnShowKey" data-t="useKey">I have a key</button>
   <div id="keyBox" hidden>
     <p class="dim" id="s_help" data-t="keyHelp">Paste the key from your Apps Script project.</p>
