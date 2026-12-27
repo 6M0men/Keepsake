@@ -60,3 +60,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Only for Google sign-in: the token that lets the app write to a Sheet in
+    // the user's own Drive, with no key to paste.
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+}
