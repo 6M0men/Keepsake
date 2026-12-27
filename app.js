@@ -55,6 +55,7 @@
       tabLinks: 'الروابط', tabFolders: 'الفولدرات', tabSettings: 'الإعدادات',
       foldersTitle: 'الفولدرات', folderEmpty: 'مفيش فولدرات لسه',
       photoBtn: 'صورة من التلفون', photoBusy: 'بنجهّز الصورة…', photoBig: 'الصورة دي مش راضية تتصغّر. جرّب صورة تانية.',
+      photoOldApp: 'النسخة دي من التطبيق مش بتفتح صور التلفون. نزّل آخر نسخة من keepsake.apk.',
       savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال',
       googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
       connecting: 'بنجهّز الشيت…', signFailed: 'مقدرناش نسجّل الدخول. جرّب تاني.',
@@ -98,6 +99,7 @@
       tabLinks: 'Links', tabFolders: 'Folders', tabSettings: 'Settings',
       foldersTitle: 'Folders', folderEmpty: 'No folders yet',
       photoBtn: 'Photo from phone', photoBusy: 'Preparing the photo…', photoBig: 'That photo will not shrink. Try another one.',
+      photoOldApp: 'This build of the app cannot open your photos. Install the latest keepsake.apk.',
       savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed',
       googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
       connecting: 'Setting up the sheet…', signFailed: 'Sign-in did not work. Try again.',
@@ -1260,6 +1262,14 @@
     });
   }
 
+  /* An APK built before the wrapper had a file chooser has no canPickImage,
+     and its file input does nothing at all - so say that instead of silence. */
+  function openPhotoPicker(which) {
+    var b = bridge();
+    if (b && !b.canPickImage) { toast(t('photoOldApp')); return; }
+    $(which).click();
+  }
+
   function onPhoto(file, where) {
     if (!file) return;
     toast(t('photoBusy'));
@@ -1382,12 +1392,12 @@
       if (!b || !state.capture || !state.capture.row) return;
       updateCapture({ folder: b.getAttribute('data-cfolder') });
     });
-    $('#c_photo').addEventListener('click', function () { $('#c_file').click(); });
+    $('#c_photo').addEventListener('click', function () { openPhotoPicker('#c_file'); });
     $('#c_file').addEventListener('change', function (e) {
       onPhoto(e.target.files && e.target.files[0], 'capture');
       e.target.value = '';
     });
-    $('#editPhoto').addEventListener('click', function () { $('#editFile').click(); });
+    $('#editPhoto').addEventListener('click', function () { openPhotoPicker('#editFile'); });
     $('#editFile').addEventListener('change', function (e) {
       onPhoto(e.target.files && e.target.files[0], 'edit');
       e.target.value = '';
