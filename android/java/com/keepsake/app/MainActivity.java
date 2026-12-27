@@ -4,8 +4,7 @@ import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -21,6 +20,8 @@ import android.widget.FrameLayout;
 import com.google.android.gms.auth.GoogleAuthException;
 import com.google.android.gms.auth.GoogleAuthUtil;
 import com.google.android.gms.auth.UserRecoverableAuthException;
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -40,7 +41,8 @@ public class MainActivity extends Activity {
 
     /** One permission is all the app needs from Google: its own Sheet in the user's Drive. */
     private static final String SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file";
-    private static final int REQ_AUTH = 1001;
+    private static final int REQ_AUTH = 1001;   // Google's own "allow this app" screen
+    private static final int REQ_PICK = 1002;   // the system's account picker
     private Intent recoverIntent;
     private Account pendingAccount;
 
@@ -157,31 +159,28 @@ public class MainActivity extends Activity {
 
     /* ---------- signing in with Google, for a Sheet in the user's own Drive ---------- */
 
-    private void pickAccountAndSignIn() {
-        Account[] accounts;
+    /* Reading the account list directly stopped working for apps on Android 8 and
+       later (GET_ACCOUNTS is deprecated), which looks exactly like "no account".
+       The supported way is to let the system show its own picker. */
+    private void startGoogle() {
+        int status = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this);
+        if (status != ConnectionResult.SUCCESS) {
+            String why = status == ConnectionResult.SERVICE_MISSING ? "missing"
+                    : status == ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED ? "old"
+                    : status == ConnectionResult.SERVICE_DISABLED ? "disabled"
+                    : ("code " + status);
+            sendToken("{\"error\":\"no_play\",\"detail\":" + jsStr(why) + "}");
+            return;
+        }
+        Intent pick = AccountManager.newChooseAccountIntent(
+                null, null, new String[]{"com.google"}, null, null, null, null);
         try {
-            accounts = AccountManager.get(this).getAccountsByType("com.google");
+            startActivityForResult(pick, REQ_PICK);
+        } catch (ActivityNotFoundException e) {
+            sendToken("{\"error\":\"no_account\",\"detail\":\"no picker\"}");
         } catch (Exception e) {
-            accounts = new Account[0];
+            sendToken("{\"error\":" + jsStr(String.valueOf(e.getMessage())) + "}");
         }
-        if (accounts.length == 0) {
-            sendToken("{\"error\":\"no_account\"}");
-            return;
-        }
-        if (accounts.length == 1) {
-            tokenFor(accounts[0]);
-            return;
-        }
-        final String[] names = new String[accounts.length];
-        for (int i = 0; i < accounts.length; i++) names[i] = accounts[i].name;
-        new AlertDialog.Builder(this)
-                .setTitle("اختار الحساب")
-                .setItems(names, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        tokenFor(new Account(names[which], "com.google"));
-                    }
-                })
-                .show();
     }
 
     private void tokenFor(final Account account) {
@@ -217,6 +216,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_PICK) {
+            String name = (res == RESULT_OK && data != null)
+                    ? data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) : null;
+            if (name == null) sendToken("{\"error\":\"cancelled\"}");
+            else tokenFor(new Account(name, "com.google"));
+            return;
+        }
         if (req != REQ_AUTH) return;
         if (res == RESULT_OK && pendingAccount != null) tokenFor(pendingAccount);
         else sendToken("{\"error\":\"cancelled\"}");
@@ -230,7 +236,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void google() {
             runOnUiThread(new Runnable() {
-                public void run() { pickAccountAndSignIn(); }
+                public void run() { startGoogle(); }
             });
         }
 
