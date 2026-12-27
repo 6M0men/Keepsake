@@ -1,7 +1,11 @@
 package com.keepsake.app;
 
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -13,6 +17,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+
+import com.google.android.gms.auth.GoogleAuthException;
+import com.google.android.gms.auth.GoogleAuthUtil;
+import com.google.android.gms.auth.UserRecoverableAuthException;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -29,6 +37,12 @@ public class MainActivity extends Activity {
     private static final String BG = "#0f172a";
 
     private WebView web;
+
+    /** One permission is all the app needs from Google: its own Sheet in the user's Drive. */
+    private static final String SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file";
+    private static final int REQ_AUTH = 1001;
+    private Intent recoverIntent;
+    private Account pendingAccount;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -141,9 +155,85 @@ public class MainActivity extends Activity {
         return m.find() ? m.group() : null;
     }
 
+    /* ---------- signing in with Google, for a Sheet in the user's own Drive ---------- */
+
+    private void pickAccountAndSignIn() {
+        Account[] accounts;
+        try {
+            accounts = AccountManager.get(this).getAccountsByType("com.google");
+        } catch (Exception e) {
+            accounts = new Account[0];
+        }
+        if (accounts.length == 0) {
+            sendToken("{\"error\":\"no_account\"}");
+            return;
+        }
+        if (accounts.length == 1) {
+            tokenFor(accounts[0]);
+            return;
+        }
+        final String[] names = new String[accounts.length];
+        for (int i = 0; i < accounts.length; i++) names[i] = accounts[i].name;
+        new AlertDialog.Builder(this)
+                .setTitle("اختار الحساب")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        tokenFor(new Account(names[which], "com.google"));
+                    }
+                })
+                .show();
+    }
+
+    private void tokenFor(final Account account) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String token = GoogleAuthUtil.getToken(MainActivity.this, account, SCOPE);
+                    sendToken("{\"token\":" + jsStr(token) + ",\"email\":" + jsStr(account.name) + "}");
+                } catch (UserRecoverableAuthException e) {
+                    // Google wants the person to allow the app once. Show its own screen.
+                    recoverIntent = e.getIntent();
+                    pendingAccount = account;
+                    runOnUiThread(new Runnable() {
+                        public void run() { startActivityForResult(recoverIntent, REQ_AUTH); }
+                    });
+                } catch (GoogleAuthException e) {
+                    sendToken("{\"error\":" + jsStr(String.valueOf(e.getMessage())) + "}");
+                } catch (Exception e) {
+                    sendToken("{\"error\":" + jsStr(String.valueOf(e.getMessage())) + "}");
+                }
+            }
+        }).start();
+    }
+
+    private void sendToken(final String json) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (web != null) web.evaluateJavascript("window.ksToken && window.ksToken(" + jsStr(json) + ")", null);
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_AUTH) return;
+        if (res == RESULT_OK && pendingAccount != null) tokenFor(pendingAccount);
+        else sendToken("{\"error\":\"cancelled\"}");
+    }
+
     /* ---------- reading a page, for people who keep links on the phone ---------- */
 
     public class Bridge {
+        /** Called by the page as KeepsakeNative.google(). The answer comes back
+         *  later, asynchronously, through window.ksToken(json). */
+        @JavascriptInterface
+        public void google() {
+            runOnUiThread(new Runnable() {
+                public void run() { pickAccountAndSignIn(); }
+            });
+        }
+
         @JavascriptInterface
         public String meta(String url) {
             String title = "";
