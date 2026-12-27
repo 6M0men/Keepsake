@@ -443,9 +443,21 @@
       ls(LS.mode, 'gsheet');
       if ($('#firstrun').open) $('#firstrun').close();
       toast(t('sheetReady'));
-      return load();
+      return moveLocalIntoSheet().then(function () { return load(); });
     }).catch(function () { toast(t('sheetFail')); });
   };
+
+  /* links that were kept on the phone before signing in: offer to move them in */
+  function moveLocalIntoSheet() {
+    var local = localGet();
+    var items = (local.items || []).slice();
+    if (!items.length) return Promise.resolve();
+    if (!confirm(fmt(t('moveAsk'), { n: items.length }))) return Promise.resolve();
+    return api('addMany', { items: items }).then(function () {
+      localPut({ seq: local.seq, folders: local.folders, items: [] });
+      toast(t('moveDone'));
+    }).catch(function () { });
+  }
 
   function signInWithGoogle() {
     var b = bridge();
