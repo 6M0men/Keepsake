@@ -29,7 +29,7 @@
     <nav id="chips" class="chips" aria-label="Folders"></nav>
   </header>
   <div id="list" class="list"></div>
-  <p id="stateLine" class="stateLine" hidden></p>
+
 </main>
 
 <section id="viewFolders" class="view" hidden>
@@ -158,6 +158,18 @@
       <button type="button" class="danger" id="d_del" data-t="delete">Delete</button>
     </div>
   </div>
+</dialog>
+
+<!-- which sheet, when more than one already exists -->
+<dialog id="pickSheet" class="sheet">
+  <div class="grab"></div>
+  <div class="sheetHead">
+    <h2 data-t="pickSheetTitle">فيه أكتر من شيت Keepsake</h2>
+    <button type="button" class="icon" data-close aria-label="Close">✕</button>
+  </div>
+  <p class="dim" data-t="pickSheetSub">اختار اللي التطبيق يستخدمه. مش بنمسح ولا بنغيّر التاني.</p>
+  <div id="sheetList" class="sheetList"></div>
+  <p class="dim small" data-t="pickSheetNote">لو مش متأكد، اللي فوق هو الأحدث تعديلًا.</p>
 </dialog>
 
 <!-- first run -->

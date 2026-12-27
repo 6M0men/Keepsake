@@ -62,6 +62,10 @@
       googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
       signInGoogle: 'سجّل الدخول بجوجل', signedInAs: 'مسجّل بجوجل: {e}', notSignedIn: 'مش مسجّل بجوجل.',
       signInAgain: 'سجّل الدخول من جديد', signOut: 'تسجيل الخروج',
+      pickSheetTitle: 'فيه أكتر من شيت Keepsake',
+      pickSheetSub: 'اختار اللي التطبيق يستخدمه. مش بنمسح ولا بنغيّر التاني.',
+      pickSheetNote: 'لو مش متأكد، اللي فوق هو الأحدث تعديلًا.',
+      sheetMeta: '{n} لينك · آخر تعديل {d}', sheetEmpty: 'فاضي',
       stateSignedOut: 'مش مسجّل بجوجل — روابطك مش هتظهر غير لما تسجّل الدخول.',
       stateSignedIn: 'مسجّل بجوجل: {e}',
       refreshing: 'بنجدّد الدخول…',
@@ -113,6 +117,10 @@
       googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
       signInGoogle: 'Sign in with Google', signedInAs: 'Signed in with Google: {e}', notSignedIn: 'Not signed in with Google.',
       signInAgain: 'Sign in again', signOut: 'Sign out',
+      pickSheetTitle: 'More than one Keepsake sheet',
+      pickSheetSub: 'Pick the one the app should use. The other is left alone, not deleted.',
+      pickSheetNote: 'If you are unsure, the newest one is first.',
+      sheetMeta: '{n} links · last changed {d}', sheetEmpty: 'empty',
       stateSignedOut: 'Not signed in with Google — your links cannot load until you do.',
       stateSignedIn: 'Signed in with Google: {e}',
       refreshing: 'Refreshing the sign-in…',
@@ -310,26 +318,84 @@
     });
   }
 
+  /* Adopt a sheet the app already owns, never make a second one by accident. */
   function ensureSheet() {
     if (gs.sheet) return Promise.resolve(gs.sheet);
     if (gs.busy) return gs.busy;
-    var q = encodeURIComponent("name = '" + SHEET_NAME + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
-    gs.busy = gfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&pageSize=5&fields=files(id,name)')
-      .then(function (j) {
-        if (j.files && j.files.length) return j.files[0].id;
-        return gfetch('https://www.googleapis.com/drive/v3/files', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: SHEET_NAME, mimeType: 'application/vnd.google-apps.spreadsheet' })
-        }).then(function (f) { return f.id; });
+    gs.busy = findOwnedSheets()
+      .then(function (found) {
+        if (!found.length) return createSheet();
+        if (found.length === 1) return found[0].id;
+        return chooseSheet(found);
       })
       .then(function (id) {
         gs.sheet = id;
+        ls('ks.sheetId', id);
         return prepareSheet(id).then(function () { return id; });
       })
       .then(function (id) { gs.busy = null; return id; })
       .catch(function (err) { gs.busy = null; throw err; });
     return gs.busy;
+  }
+
+  /* Only the files this app created: drive.file shows nothing else. */
+  function findOwnedSheets() {
+    var q = encodeURIComponent("name = '" + SHEET_NAME + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+    return gfetch('https://www.googleapis.com/drive/v3/files?q=' + q +
+      '&orderBy=modifiedTime desc&pageSize=10&fields=files(id,name,modifiedTime)')
+      .then(function (j) { return (j.files || []).filter(function (f) { return f && f.id; }); })
+      .then(function (files) {
+        var stored = ls('ks.sheetId');
+        if (stored && files.some(function (f) { return f.id === stored; })) {
+          /* the app already knows which one it uses - keep it, ask nothing */
+          return files.filter(function (f) { return f.id === stored; });
+        }
+        if (files.length <= 1) return files;
+        return Promise.all(files.map(function (f) {
+          return countRows(f.id).then(function (n) { f.count = n; return f; });
+        }));
+      });
+  }
+
+  function countRows(id) {
+    return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A2:B')
+      .then(function (j) { return (j.values || []).filter(function (r) { return r && r[1]; }).length; })
+      .catch(function () { return 0; });
+  }
+
+  function createSheet() {
+    return gfetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: SHEET_NAME, mimeType: 'application/vnd.google-apps.spreadsheet' })
+    }).then(function (f) { return f.id; });
+  }
+
+  function whenText(iso) {
+    if (!iso) return '—';
+    try {
+      return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB',
+        { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { return iso.slice(0, 10); }
+  }
+
+  function chooseSheet(list) {
+    return new Promise(function (resolve) {
+      var box = $('#sheetList');
+      box.innerHTML = list.map(function (f, i) {
+        var n = f.count ? fmt(t('sheetMeta'), { n: f.count, d: whenText(f.modifiedTime) })
+                        : fmt(t('sheetMeta'), { n: 0, d: whenText(f.modifiedTime) });
+        return '<button type="button" class="choice" data-i="' + i + '"><b><bdi>' + esc(f.name) +
+          '</bdi></b><span><bdi>' + esc(n) + '</bdi></span></button>';
+      }).join('');
+      box.onclick = function (e) {
+        var b = e.target.closest('[data-i]');
+        if (!b) return;
+        if ($('#pickSheet').open) $('#pickSheet').close();
+        resolve(list[Number(b.getAttribute('data-i'))].id);
+      };
+      if (!$('#pickSheet').open) $('#pickSheet').showModal();
+    });
   }
 
   function prepareSheet(id) {
@@ -342,11 +408,17 @@
         return work;
       })
       .then(function () {
-        return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A1:H1?valueInputOption=RAW', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ values: [HEAD] })
-        });
+        /* never overwrite a header row that is already there */
+        return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A1:H1')
+          .then(function (j) {
+            var has = (j.values || []).some(function (r) { return r && r[0]; });
+            if (has) return null;
+            return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A1:H1?valueInputOption=RAW', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ values: [HEAD] })
+            });
+          });
       })
       .then(function () {
         return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Folders!A2:A');
@@ -475,7 +547,7 @@
         banner(stamp + detail + ' — ' + t('fellBack'));
         return api(action, data);
       }
-      throw err;
+      throw new Error(stamp + detail);
     });
   }
 
@@ -588,6 +660,14 @@
     if (!canSignIn() || !mode() || isLocal() || mode() === 'cloud') return 'none';
     if (isSheet() && (gs.token || gs.email)) return 'in';
     return 'out';
+  }
+
+  /* The same two states, written into the empty screen itself. */
+  function stateLineHtml() {
+    var st = googleState();
+    if (st === 'none') return '';
+    var txt = st === 'in' ? fmt(t('stateSignedIn'), { e: gs.email || '…' }) : t('stateSignedOut');
+    return '<p class="stateLine">' + esc(txt) + '</p>';
   }
 
   function renderGoogleState() {
@@ -860,11 +940,11 @@
     var list = $('#list');
 
     if (!state.items.length) {
-      list.innerHTML = '<div class="empty"><p>' + esc(t('emptyTitle')) + '</p><p class="dim">' + esc(t('emptySub')) + '</p></div>';
+      list.innerHTML = '<div class="empty"><p>' + esc(t('emptyTitle')) + '</p><p class="dim">' + esc(t('emptySub')) + '</p>' + stateLineHtml() + '</div>';
       return;
     }
     if (!items.length) {
-      list.innerHTML = '<div class="empty"><p>' + esc(t('nothingHere')) + '</p><p class="dim">' + esc(t('nothingHereSub')) + '</p></div>';
+      list.innerHTML = '<div class="empty"><p>' + esc(t('nothingHere')) + '</p><p class="dim">' + esc(t('nothingHereSub')) + '</p>' + stateLineHtml() + '</div>';
       return;
     }
 
