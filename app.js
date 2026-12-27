@@ -14,7 +14,7 @@
 
   var LS = {
     key: 'ks.key', api: 'ks.api', cache: 'ks.cache',
-    mode: 'ks.mode', lang: 'ks.lang', local: 'ks.local'
+    mode: 'ks.mode', lang: 'ks.lang', local: 'ks.local', token: 'ks.token'
   };
 
   var CATEGORY_SEED = ['Article', 'Video', 'Docs', 'Code', 'Tool', 'Recipe', 'Playlist', 'Idea'];
@@ -55,7 +55,11 @@
       tabLinks: 'الروابط', tabFolders: 'الفولدرات', tabSettings: 'الإعدادات',
       foldersTitle: 'الفولدرات', folderEmpty: 'مفيش فولدرات لسه',
       photoBtn: 'صورة من التلفون', photoBusy: 'بنجهّز الصورة…', photoBig: 'الصورة دي مش راضية تتصغّر. جرّب صورة تانية.',
-      savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال'
+      savedIn: 'اتحفظ في {f}', savedHere: 'اتحفظ', undo: 'تراجع', undone: 'اتشال',
+      googleTitle: 'بحساب Google', googleSub: 'شيت في Drive بتاعك، ومن غير أي مفتاح.',
+      connecting: 'بنجهّز الشيت…', signFailed: 'مقدرناش نسجّل الدخول. جرّب تاني.',
+      noAccount: 'مفيش حساب Google على التلفون ده.', sessionEnded: 'الجلسة خلصت. اضغط Google تاني.',
+      sheetReady: 'الشيت جاهز', sheetFail: 'الشيت مش راضي يتفتح. جرّب تاني.'
     },
     en: {
       search: 'Search your links', all: 'All',
@@ -91,7 +95,11 @@
       tabLinks: 'Links', tabFolders: 'Folders', tabSettings: 'Settings',
       foldersTitle: 'Folders', folderEmpty: 'No folders yet',
       photoBtn: 'Photo from phone', photoBusy: 'Preparing the photo…', photoBig: 'That photo will not shrink. Try another one.',
-      savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed'
+      savedIn: 'Saved to {f}', savedHere: 'Saved', undo: 'Undo', undone: 'Removed',
+      googleTitle: 'With a Google account', googleSub: 'A Sheet in your own Drive, no key at all.',
+      connecting: 'Setting up the sheet…', signFailed: 'Sign-in did not work. Try again.',
+      noAccount: 'No Google account on this phone.', sessionEnded: 'The session ended. Tap Google again.',
+      sheetReady: 'Your sheet is ready', sheetFail: 'That sheet would not open. Try again.'
     }
   };
 
@@ -187,6 +195,9 @@
   /* ---------- storage mode ---------- */
   function mode() { return ls(LS.mode) || ''; }
   function isLocal() { return mode() === 'local'; }
+  function isSheet() { return mode() === 'gsheet'; }
+  function bridge() { return window.KeepsakeNative || null; }
+  function canSignIn() { return !!(bridge() && bridge().google); }
 
   function localGet() {
     try {
@@ -208,6 +219,7 @@
 
   function api(action, data) {
     if (isLocal()) return localApi(action, data);
+    if (isSheet()) return sheetApi(action, data);
     var body = Object.assign({ k: key(), action: action }, data || {});
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, 25000);
@@ -230,6 +242,216 @@
       if (err && err.name === 'AbortError') throw new Error(t('serverSlow'));
       throw err;
     });
+  }
+
+  /* ---------- the same five actions, straight against Google's own APIs ----------
+     Used when the person signed in with Google inside the app: the sheet lives in
+     their Drive, the app holds only a short-lived token, and there is no key. */
+  var gs = { token: '', sheet: '', email: '', busy: null };
+  var SHEET_NAME = 'Keepsake';
+  var HEAD = ['Date Added', 'Link', 'Title', 'Folder', 'Category', 'Why I Saved It', 'Image URL', 'Notes'];
+
+  function gfetch(url, opt) {
+    opt = opt || {};
+    opt.headers = Object.assign({ Authorization: 'Bearer ' + gs.token }, opt.headers || {});
+    return fetch(url, opt).then(function (r) {
+      return r.text().then(function (txt) {
+        var j = {};
+        try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = {}; }
+        if (r.status === 401) throw new Error('token');
+        if (!r.ok) throw new Error((j.error && j.error.message) || ('http ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  function addSheetTab(id, title) {
+    return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + ':batchUpdate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: title } } }] })
+    });
+  }
+
+  function ensureSheet() {
+    if (gs.sheet) return Promise.resolve(gs.sheet);
+    if (gs.busy) return gs.busy;
+    var q = encodeURIComponent("name = '" + SHEET_NAME + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+    gs.busy = gfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&pageSize=5&fields=files(id,name)')
+      .then(function (j) {
+        if (j.files && j.files.length) return j.files[0].id;
+        return gfetch('https://www.googleapis.com/drive/v3/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: SHEET_NAME, mimeType: 'application/vnd.google-apps.spreadsheet' })
+        }).then(function (f) { return f.id; });
+      })
+      .then(function (id) {
+        gs.sheet = id;
+        return prepareSheet(id).then(function () { return id; });
+      })
+      .then(function (id) { gs.busy = null; return id; })
+      .catch(function (err) { gs.busy = null; throw err; });
+    return gs.busy;
+  }
+
+  function prepareSheet(id) {
+    return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '?fields=sheets.properties.title')
+      .then(function (info) {
+        var have = (info.sheets || []).map(function (s) { return s.properties.title; });
+        var work = Promise.resolve();
+        if (have.indexOf('Links') < 0) work = work.then(function () { return addSheetTab(id, 'Links'); });
+        if (have.indexOf('Folders') < 0) work = work.then(function () { return addSheetTab(id, 'Folders'); });
+        return work;
+      })
+      .then(function () {
+        return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A1:H1?valueInputOption=RAW', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values: [HEAD] })
+        });
+      })
+      .then(function () {
+        return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Folders!A2:A');
+      })
+      .then(function (j) {
+        var rows = (j.values || []).filter(function (r) { return r && r[0]; });
+        if (rows.length) return null;
+        var values = [['Folder']].concat(DEFAULT_FOLDERS.map(function (f) { return [f]; }));
+        return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Folders!A1:A?valueInputOption=RAW', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values: values })
+        });
+      });
+  }
+
+  function sheetRow(row, a) {
+    a = a || [];
+    return {
+      row: row, date: a[0] || '', link: a[1] || '', title: a[2] || '', folder: a[3] || '',
+      category: a[4] || '', why: a[5] || '', image: a[6] || '', notes: a[7] || ''
+    };
+  }
+  function sheetValues(it) {
+    return [it.date || stamp(), it.link || '', it.title || '', it.folder || '',
+      it.category || '', it.why || '', it.image || '', it.notes || ''];
+  }
+  function rowFromRange(range) {
+    var m = String(range || '').match(/![A-Z]+(\d+)/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function sheetList() {
+    return ensureSheet().then(function (id) {
+      return Promise.all([
+        gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Links!A2:H'),
+        gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values/Folders!A2:A')
+      ]);
+    }).then(function (both) {
+      var rows = both[0].values || [];
+      var items = rows.map(function (a, i) { return sheetRow(i + 2, a); })
+        .filter(function (it) { return it.link; });
+      var folders = (both[1].values || []).map(function (r) { return (r && r[0]) || ''; })
+        .filter(Boolean);
+      return { items: items, folders: folders };
+    });
+  }
+
+  function sheetAdd(item) {
+    return ensureSheet().then(function (id) {
+      var it = Object.assign({}, item, { date: item.date || stamp() });
+      return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id +
+        '/values/Links!A1:H1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: [sheetValues(it)] })
+      }).then(function (r) {
+        var row = rowFromRange(r.updates && r.updates.updatedRange);
+        return { item: Object.assign({}, it, { row: row }) };
+      });
+    });
+  }
+
+  function sheetAddMany(items) {
+    var added = [];
+    return items.reduce(function (p, item) {
+      return p.then(function () { return sheetAdd(item).then(function (j) { added.push(j.item); }); });
+    }, Promise.resolve()).then(function () { return { added: added }; });
+  }
+
+  function sheetUpdate(row, item) {
+    return ensureSheet().then(function (id) {
+      var it = Object.assign({}, item, { date: item.date || stamp() });
+      return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id +
+        '/values/Links!A' + row + ':H' + row + '?valueInputOption=RAW', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: [sheetValues(it)] })
+      }).then(function () { return { item: Object.assign({}, it, { row: row }) }; });
+    });
+  }
+
+  function sheetDel(row) {
+    return ensureSheet().then(function (id) {
+      return gfetch('https://sheets.googleapis.com/v4/spreadsheets/' + id +
+        '/values/Links!A' + row + ':H' + row + ':clear', { method: 'POST', body: '{}' })
+        .then(function () { return { deleted: true }; });
+    });
+  }
+
+  function sheetMeta(url) {
+    var b = bridge();
+    if (b && b.meta) {
+      try { return Promise.resolve(JSON.parse(b.meta(url))); } catch (e) { return Promise.resolve({}); }
+    }
+    return Promise.resolve({});
+  }
+
+  function sheetApi(action, data) {
+    data = data || {};
+    var p;
+    if (action === 'list') p = sheetList();
+    else if (action === 'add') p = sheetAdd(data.item || {});
+    else if (action === 'addMany') p = sheetAddMany(data.items || []);
+    else if (action === 'update') p = sheetUpdate(Number(data.row), data.item || {});
+    else if (action === 'del') p = sheetDel(Number(data.row));
+    else if (action === 'meta') p = sheetMeta(data.url);
+    else p = Promise.reject(new Error('unknown action'));
+    return p.catch(function (err) {
+      if (String(err && err.message) === 'token') {
+        gs.token = '';
+        ls(LS.token, null);
+        throw new Error(t('sessionEnded'));
+      }
+      throw err;
+    });
+  }
+
+  /* The wrapper calls this when Google answers. */
+  window.ksToken = function (payload) {
+    var p = {};
+    try { p = JSON.parse(payload); } catch (e) { p = { error: 'bad' }; }
+    if (p.error === 'no_account') { toast(t('noAccount')); return; }
+    if (p.error || !p.token) { toast(t('signFailed')); return; }
+    gs.token = p.token;
+    gs.email = p.email || '';
+    gs.sheet = '';
+    ls(LS.token, p.token);
+    toast(t('connecting'));
+    ensureSheet().then(function () {
+      ls(LS.mode, 'gsheet');
+      if ($('#firstrun').open) $('#firstrun').close();
+      toast(t('sheetReady'));
+      return load();
+    }).catch(function () { toast(t('sheetFail')); });
+  };
+
+  function signInWithGoogle() {
+    var b = bridge();
+    if (!b || !b.google) return;
+    toast(t('connecting'));
+    try { b.google(); } catch (e) { toast(t('signFailed')); }
   }
 
   function localApi(action, data) {
@@ -380,7 +602,7 @@
   /* ---------- list ---------- */
   function load() {
     if (!mode()) { openFirstRun(); return Promise.resolve(); }
-    if (!isLocal() && !key()) { openSetup(); return Promise.resolve(); }
+    if (!isLocal() && !isSheet() && !key()) { openSetup(); return Promise.resolve(); }
     return api('list').then(function (j) {
       state.items = j.items || [];
       state.folders = j.folders || [];
@@ -400,7 +622,7 @@
      Nothing on screen moves unless something actually changed. */
   function refresh(manual) {
     if (!mode()) return Promise.resolve();
-    if (!isLocal() && !key()) return Promise.resolve();
+    if (!isLocal() && !isSheet() && !key()) return Promise.resolve();
     if (syncing) return Promise.resolve();
     if (!manual && Date.now() - lastSyncAt < 8000) return Promise.resolve();
 
@@ -1104,6 +1326,10 @@
     $('#d_del').addEventListener('click', del);
 
     $('#chooseLocal').addEventListener('click', pickLocal);
+    if (canSignIn() && $('#chooseGoogle')) {
+      $('#chooseGoogle').hidden = false;
+      $('#chooseGoogle').addEventListener('click', signInWithGoogle);
+    }
     $('#btnShowKey').addEventListener('click', function () {
       $('#keyBox').hidden = false;
       $('#f_key').focus();
@@ -1171,6 +1397,7 @@
 
   function boot() {
     lang = ls(LS.lang) === 'en' ? 'en' : 'ar';
+    gs.token = ls(LS.token) || '';
     setLang(lang, false);
     bind();
     takeKeyFromUrl();
