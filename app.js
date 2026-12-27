@@ -1358,6 +1358,71 @@
     history.replaceState({}, '', location.pathname + (qs ? '?' + qs : ''));
   }
 
+  /* ---------- sheets follow the finger ----------
+     Drag the handle down: the sheet follows, springs back if released early,
+     and closes if it is let go past a short distance or flicked. */
+  function makeDraggable(dlg) {
+    var handle = dlg.querySelector('.grab');
+    if (!handle) return;
+    var startY = 0, dy = 0, dragging = false, startT = 0;
+
+    function reset() {
+      dlg.style.transform = '';
+      dlg.style.transition = '';
+      dlg.style.animation = '';
+      dlg.style.willChange = '';
+    }
+
+    function down(e) {
+      if (!dlg.open) return;
+      dragging = true;
+      startT = Date.now();
+      dy = 0;
+      startY = e.touches ? e.touches[0].clientY : e.clientY;
+      /* the open animation must not fight the finger */
+      dlg.style.animation = 'none';
+      dlg.style.transition = 'none';
+      dlg.style.willChange = 'transform';
+      document.addEventListener('touchmove', move, { passive: false });
+      document.addEventListener('mousemove', move);
+      document.addEventListener('touchend', up);
+      document.addEventListener('mouseup', up);
+      document.addEventListener('touchcancel', up);
+    }
+
+    function move(e) {
+      if (!dragging) return;
+      var y = e.touches ? e.touches[0].clientY : e.clientY;
+      dy = Math.max(0, y - startY);        /* up never lifts it past its place */
+      if (dy > 3 && e.cancelable) e.preventDefault();
+      dlg.style.transform = 'translateY(' + dy + 'px)';
+    }
+
+    function up() {
+      if (!dragging) return;
+      dragging = false;
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('touchend', up);
+      document.removeEventListener('mouseup', up);
+      document.removeEventListener('touchcancel', up);
+      var flick = (Date.now() - startT) < 300 && dy > 70;
+      if (dy > 130 || flick) {
+        dlg.style.transition = 'transform .18s ease-out';
+        dlg.style.transform = 'translateY(100%)';
+        setTimeout(function () { if (dlg.open) dlg.close(); reset(); }, 170);
+      } else {
+        dlg.style.transition = 'transform .22s cubic-bezier(.2,.85,.25,1)';
+        dlg.style.transform = '';
+        setTimeout(reset, 240);
+      }
+    }
+
+    handle.addEventListener('touchstart', down, { passive: true });
+    handle.addEventListener('mousedown', down);
+    dlg.addEventListener('close', reset);
+  }
+
   /* ---------- views (bottom navigation) ---------- */
   function setView(v) {
     if (v === 'settings') { openSetup(); return; }
@@ -1599,6 +1664,8 @@
     $('#pickCategory').addEventListener('click', onPick);
     $('#f_folder').addEventListener('input', markPicks);
     $('#f_category').addEventListener('input', markPicks);
+
+    Array.prototype.forEach.call(document.querySelectorAll('dialog.sheet'), makeDraggable);
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
       b.addEventListener('click', function () { b.closest('dialog').close(); });
