@@ -33,7 +33,9 @@
       delete: 'امسح', deleteConfirm: 'تمسح اللينك ده من Keepsake؟',
       openLink: 'افتح اللينك', edit: 'تعديل', untitled: 'بدون عنوان',
       settings: 'الإعدادات',
-      firstTitle: 'روابطك تتحفظ فين؟', firstSub: 'تقدر تبدأ تحفظ في عشر ثواني. اختار واحدة.',
+      firstTitle: 'روابطك تتحفظ فين؟', firstSub: 'تقدر تبدأ تحفظ في عشر ثواني.',
+      firstNote: 'تقدر تغيّر ده بعدين من زرار الإعدادات.',
+      useKey: 'عندي مفتاح', moveAsk: 'تنقل {n} لينك من التلفون للشيت؟', moveDone: 'اتنقلوا للشيت',
       localTitle: 'على التلفون ده', localSub: 'من غير حساب ومن غير أي إعداد. روابطك تفضل على تلفونك.',
       cloudTitle: 'في Google Sheet بتاعي', cloudSub: 'الصق مفتاح مرة واحدة، وروابطك تظهر كمان في شيت.',
       keyLabel: 'المفتاح', keyPh: 'الصق المفتاح',
@@ -63,7 +65,9 @@
       delete: 'Delete', deleteConfirm: 'Delete this link from Keepsake?',
       openLink: 'Open link', edit: 'Edit', untitled: 'Untitled',
       settings: 'Settings',
-      firstTitle: 'Where should your links live?', firstSub: 'You can start saving in ten seconds. Pick one.',
+      firstTitle: 'Where should your links live?', firstSub: 'You can start saving in ten seconds.',
+      firstNote: 'You can change this later from the settings gear.',
+      useKey: 'I have a key', moveAsk: 'Move {n} links from this phone into the sheet?', moveDone: 'Moved to the sheet',
       localTitle: 'On this phone', localSub: 'No account, nothing to set up. Your links stay on this phone.',
       cloudTitle: 'In my own Google Sheet', cloudSub: 'Paste a key once, and your links show up in a spreadsheet too.',
       keyLabel: 'Key', keyPh: 'Paste the key',
@@ -363,7 +367,7 @@
   /* ---------- list ---------- */
   function load() {
     if (!mode()) { openFirstRun(); return Promise.resolve(); }
-    if (!isLocal() && !key()) { openSetup(true); return Promise.resolve(); }
+    if (!isLocal() && !key()) { openSetup(); return Promise.resolve(); }
     return api('list').then(function (j) {
       state.items = j.items || [];
       state.folders = j.folders || [];
@@ -703,7 +707,6 @@
 
   /* ---------- first run / settings ---------- */
   function openFirstRun() {
-    $('#frNote').textContent = '';
     $('#firstrun').showModal();
   }
 
@@ -719,32 +722,30 @@
     });
   }
 
-  function pickCloud() {
-    ls(LS.mode, 'cloud');
-    $('#firstrun').close();
-    openSetup(true);
-  }
-
-  function openSetup(firstRun) {
-    $('#s_title').textContent = firstRun ? t('connect') : t('settings');
-    $('#s_help').hidden = !firstRun;
+  /* The key is not part of a normal first run. It lives here, behind the gear,
+     for the one person who already has a Sheet and a deployment. */
+  function openSetup() {
     $('#f_key').value = '';
     $('#s_err').hidden = true;
-    $('#s_more').hidden = !(firstRun ? false : key());
-    $('#btnConnect').hidden = !(firstRun || !key());
-    $('#s_mode').textContent = t('mode') + ': ' + (isLocal() ? t('modeLocal') : t('modeCloud'));
+    $('#keyBox').hidden = true;
+    $('#s_mode').textContent = t('mode') + ': ' + (mode() ? (isLocal() ? t('modeLocal') : t('modeCloud')) : '-');
     $('#s_stats').textContent = fmt(t('stats'), { n: state.items.length, f: folderList().length });
-    $('#s_endpoint').textContent = isLocal() ? t('localNote') : 'Server: ' + endpoint();
+    $('#s_endpoint').textContent = isLocal() ? t('localNote') : (key() ? 'Server: ' + endpoint() : '');
     $('#setup').showModal();
   }
 
   function connect() {
     var v = $('#f_key').value.trim();
     if (!v) { $('#s_err').hidden = false; $('#s_err').textContent = t('linkFirst'); return; }
+    var wasLocal = isLocal();
+    var localItems = wasLocal ? localGet().items.slice() : [];
+    var previousKey = key();
+
     ls(LS.key, v);
     ls(LS.mode, 'cloud');
     var btn = $('#btnConnect');
     btn.disabled = true;
+
     api('list').then(function (j) {
       state.items = j.items || [];
       state.folders = j.folders || [];
@@ -754,8 +755,16 @@
       render();
       toast(t('connected'));
       banner('');
+
+      if (localItems.length && confirm(fmt(t('moveAsk'), { n: localItems.length }))) {
+        return api('addMany', { items: localItems }).then(function () {
+          toast(t('moveDone'));
+          return load();
+        });
+      }
     }).catch(function (err) {
-      ls(LS.key, null);
+      ls(LS.key, previousKey || null);
+      ls(LS.mode, wasLocal ? 'local' : 'cloud');
       $('#s_err').hidden = false;
       $('#s_err').textContent = err.message;
     }).then(function () { btn.disabled = false; });
@@ -923,13 +932,16 @@
     $('#d_del').addEventListener('click', del);
 
     $('#chooseLocal').addEventListener('click', pickLocal);
-    $('#chooseCloud').addEventListener('click', pickCloud);
+    $('#btnShowKey').addEventListener('click', function () {
+      $('#keyBox').hidden = false;
+      $('#f_key').focus();
+    });
     $('#btnRefresh').addEventListener('click', function () { refresh(true); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') refresh(false);
     });
     window.addEventListener('focus', function () { refresh(false); });
-    $('#btnSettings').addEventListener('click', function () { openSetup(false); });
+    $('#btnSettings').addEventListener('click', openSetup);
     $('#btnConnect').addEventListener('click', connect);
     $('#btnExport').addEventListener('click', exportBackup);
     $('#btnImport').addEventListener('click', function () { $('#fileImport').click(); });

@@ -114,16 +114,12 @@
     <h2 data-t="firstTitle">Where should your links live?</h2>
     <button type="button" class="icon langbtn" id="btnLang2">EN</button>
   </div>
-  <p class="dim" data-t="firstSub">You can start saving in ten seconds. Pick one.</p>
+  <p class="dim" data-t="firstSub">You can start saving in ten seconds.</p>
   <button type="button" class="choice" id="chooseLocal">
     <b data-t="localTitle">On this phone</b>
     <span data-t="localSub">No account, nothing to set up. Your links stay on this phone.</span>
   </button>
-  <button type="button" class="choice" id="chooseCloud">
-    <b data-t="cloudTitle">In my own Google Sheet</b>
-    <span data-t="cloudSub">Paste a key once. Your links also show up in a spreadsheet.</span>
-  </button>
-  <p class="dim small" id="frNote"></p>
+  <p class="dim small" id="frNote" data-t="firstNote">You can change this later from the settings gear.</p>
 </dialog>
 
 <!-- setup / settings -->
@@ -132,24 +128,24 @@
     <h2 id="s_title" data-t="settings">Settings</h2>
     <button type="button" class="icon" data-close aria-label="Close">✕</button>
   </div>
-  <p class="dim" id="s_help" data-t="keyHelp">Paste the key from your Apps Script project.</p>
-  <label for="f_key" data-t="keyLabel">Key</label>
-  <input id="f_key" type="text" autocomplete="off" spellcheck="false" data-tp="keyPh">
-  <p class="err" id="s_err" hidden></p>
-  <button type="button" class="primary" id="btnConnect" data-t="connect">Connect</button>
-
-  <div id="s_more" hidden>
-    <hr>
-    <p class="dim" id="s_mode"></p>
-    <p class="dim" id="s_stats"></p>
-    <div class="actions">
-      <button type="button" class="ghost" id="btnExport" data-t="export">Export backup</button>
-      <button type="button" class="ghost" id="btnImport" data-t="import">Import backup</button>
-      <button type="button" class="ghost" id="btnLang3" data-t="language">Language</button>
-    </div>
-    <input type="file" id="fileImport" accept=".json,application/json" hidden>
-    <p class="dim small" id="s_endpoint"></p>
+  <p class="dim" id="s_mode"></p>
+  <p class="dim" id="s_stats"></p>
+  <div class="actions">
+    <button type="button" class="ghost" id="btnExport" data-t="export">Export backup</button>
+    <button type="button" class="ghost" id="btnImport" data-t="import">Import backup</button>
+    <button type="button" class="ghost" id="btnLang3" data-t="language">Language</button>
   </div>
+  <input type="file" id="fileImport" accept=".json,application/json" hidden>
+
+  <button type="button" class="linkBtn" id="btnShowKey" data-t="useKey">I have a key</button>
+  <div id="keyBox" hidden>
+    <p class="dim" id="s_help" data-t="keyHelp">Paste the key from your Apps Script project.</p>
+    <label for="f_key" data-t="keyLabel">Key</label>
+    <input id="f_key" type="text" autocomplete="off" spellcheck="false" data-tp="keyPh">
+    <p class="err" id="s_err" hidden></p>
+    <button type="button" class="primary" id="btnConnect" data-t="connect">Connect</button>
+  </div>
+  <p class="dim small" id="s_endpoint"></p>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
