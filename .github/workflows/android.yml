@@ -14,6 +14,11 @@ on:
 permissions:
   contents: write
 
+# Two pushes in a row must not race for the same release tag: the newer build wins.
+concurrency:
+  group: apk-latest
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
