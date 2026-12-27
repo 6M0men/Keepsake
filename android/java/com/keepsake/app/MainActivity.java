@@ -37,7 +37,10 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
 
     /** The web app. One copy of the code, every install stays current. */
-    private static final String HOME = "https://6m0men.github.io/Keepsake/index.html";
+    /* Bumped with every build: the page is fetched at a fresh address, so neither
+       the WebView cache nor the service worker can hand back an older copy. */
+    private static final String V = "v6";
+    private static final String HOME = "https://6m0men.github.io/Keepsake/index.html?v=" + V;
     private static final String BG = "#0f172a";
 
     private WebView web;
@@ -293,6 +296,12 @@ public class MainActivity extends Activity {
         }
 
         /** A new token for the account that already signed in, with no screen shown. */
+        /** Signing out in the app also forgets the account here. */
+        @JavascriptInterface
+        public void signOut() {
+            prefs().edit().remove("account").apply();
+        }
+
         @JavascriptInterface
         public void refreshToken() {
             runOnUiThread(new Runnable() {
