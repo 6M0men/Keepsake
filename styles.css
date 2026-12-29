@@ -14,6 +14,11 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+/* the hidden attribute must win over any display rule: a styled .tile or .hero
+   with hidden=true was still painting, showing an empty broken-image box over
+   the cover photo. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   background: var(--bg);
